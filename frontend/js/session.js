@@ -1,0 +1,107 @@
+// Shared by every page. Holds the API address, the saved login session,
+// and the login check. Frontend checks are a convenience only: the backend
+// verifies the token on every protected request and stays authoritative.
+(function () {
+  const API_BASE = "http://127.0.0.1:8000";
+  const PUBLIC_PAGES = ["login.html", "register.html"];
+
+  function getSession() {
+    try {
+      const s = JSON.parse(localStorage.getItem("session"));
+      if (!s || !s.access_token) return null;
+      if (s.expires_at && Date.now() >= s.expires_at) return null;
+      return s;
+    } catch (err) {
+      return null;
+    }
+  }
+
+  function saveSession(email, tokenData) {
+    const expiresIn = Number(tokenData.expires_in) || 0;
+    localStorage.setItem("session", JSON.stringify({
+      email: email,
+      access_token: tokenData.access_token,
+      token_type: tokenData.token_type || "bearer",
+      expires_in: expiresIn,
+      expires_at: Date.now() + expiresIn * 1000,
+    }));
+  }
+
+  function clearSession() {
+    localStorage.removeItem("session");
+  }
+
+  function goToLogin() {
+    clearSession();
+    window.location.href = "login.html";
+  }
+
+  // Message text sent by the backend ({"error": "..."} or {"detail": "..."}).
+  function messageFrom(data) {
+    if (!data) return "";
+    if (typeof data.error === "string") return data.error;
+    if (typeof data.detail === "string") return data.detail;
+    return "";
+  }
+
+  // Calls the backend. Never throws. Resolves to:
+  // { ok, status, data, failure }  where failure is "", "network" or "timeout".
+  // Pass { auth: true } to send the saved token as a Bearer header.
+  async function request(method, path, body, options) {
+    const opts = options || {};
+    const headers = {};
+    if (body !== undefined) headers["Content-Type"] = "application/json";
+
+    if (opts.auth) {
+      const session = getSession();
+      if (!session) return { ok: false, status: 401, data: null, failure: "" };
+      headers["Authorization"] = "Bearer " + session.access_token;
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(function () { controller.abort(); }, opts.timeout || 15000);
+
+    let response;
+    try {
+      response = await fetch(API_BASE + path, {
+        method: method,
+        headers: headers,
+        body: body === undefined ? undefined : JSON.stringify(body),
+        signal: controller.signal,
+      });
+    } catch (err) {
+      const timedOut = err && err.name === "AbortError";
+      return { ok: false, status: 0, data: null, failure: timedOut ? "timeout" : "network" };
+    } finally {
+      clearTimeout(timer);
+    }
+
+    let data = null;
+    try { data = await response.json(); } catch (err) { data = null; }
+    return { ok: response.ok, status: response.status, data: data, failure: "" };
+  }
+
+  window.App = {
+    API_BASE: API_BASE,
+    getSession: getSession,
+    saveSession: saveSession,
+    clearSession: clearSession,
+    goToLogin: goToLogin,
+    messageFrom: messageFrom,
+    request: request,
+  };
+
+  // Login check for every page except login and register.
+  const page = window.location.pathname.split("/").pop();
+  if (PUBLIC_PAGES.indexOf(page) === -1) {
+    if (!getSession()) {
+      goToLogin();
+    } else {
+      // Ask the backend whether the token is really valid. Only a 401 logs
+      // the user out; if the backend is down we leave them on the page.
+      request("GET", "/api/auth/me", undefined, { auth: true }).then(function (r) {
+        if (r.status === 401) goToLogin();
+      });
+    }
+  }
+})();

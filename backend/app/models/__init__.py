@@ -1,0 +1,15 @@
+# Every model must be imported here so Alembic can see all the tables.
+from app.models.chat import ChatConversation, ChatMessage
+from app.models.document import Document
+from app.models.profile import UserProfile
+from app.models.progress import ProgressRecord
+from app.models.user import User
+
+__all__ = [
+    "User",
+    "UserProfile",
+    "ProgressRecord",
+    "Document",
+    "ChatConversation",
+    "ChatMessage",
+]

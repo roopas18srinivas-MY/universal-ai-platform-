@@ -1,8 +1,9 @@
 ﻿import logging
-from typing import Iterable
+from typing import Iterable, TypeVar
 
 from google import genai
 from google.genai import types
+from pydantic import BaseModel, ValidationError
 
 from app.core.config import settings
 
@@ -10,6 +11,7 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_MODEL = "gemini-2.5-flash"  # used only when LLM_MODEL is empty
 MAX_HISTORY_MESSAGES = 20
+StructuredResponse = TypeVar("StructuredResponse", bound=BaseModel)
 
 SYSTEM_PROMPT = (
     "You are a helpful assistant for the Universal AI Knowledge & Intelligence Platform. "
@@ -76,3 +78,48 @@ def generate_reply(history: Iterable[tuple[str, str]], user_message: str) -> str
         logger.warning("Gemini returned an empty or blocked response")
         raise AIResponseError("The AI returned no response. Please rephrase and try again.", 502)
     return text
+
+
+def generate_structured_response(
+    prompt: str,
+    response_schema: type[StructuredResponse],
+    system_instruction: str,
+) -> StructuredResponse:
+    """Requests and validates a Gemini response matching a Pydantic schema."""
+    try:
+        response = _get_client().models.generate_content(
+            model=settings.llm_model or DEFAULT_MODEL,
+            contents=prompt,
+            config=types.GenerateContentConfig(
+                system_instruction=system_instruction,
+                response_mime_type="application/json",
+                response_schema=response_schema,
+                max_output_tokens=settings.llm_max_tokens,
+            ),
+        )
+    except AIResponseError:
+        raise
+    except Exception as exc:
+        logger.error("Gemini structured request failed: %s", type(exc).__name__)
+        name = type(exc).__name__.lower()
+        if "timeout" in name or "deadline" in name:
+            raise AIResponseError("The AI service timed out. Please try again.", 504)
+        raise AIResponseError("The AI service is temporarily unavailable.", 503)
+
+    parsed = getattr(response, "parsed", None)
+    if parsed is not None:
+        try:
+            return response_schema.model_validate(parsed)
+        except ValidationError:
+            logger.warning("Gemini returned invalid structured data")
+            raise AIResponseError("The AI returned invalid structured data.", 502)
+
+    text = (getattr(response, "text", None) or "").strip()
+    if not text:
+        logger.warning("Gemini returned an empty structured response")
+        raise AIResponseError("The AI returned no structured response.", 502)
+    try:
+        return response_schema.model_validate_json(text)
+    except ValidationError:
+        logger.warning("Gemini returned invalid structured data")
+        raise AIResponseError("The AI returned invalid structured data.", 502)

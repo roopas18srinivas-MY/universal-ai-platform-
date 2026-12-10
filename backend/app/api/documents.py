@@ -12,7 +12,13 @@ from app.api.deps import get_current_user
 from app.core.config import settings
 from app.database.session import get_db
 from app.models.user import User
-from app.schemas.document import ChunkRead, DocumentCreate, DocumentPublic, ProcessResult
+from app.schemas.document import (
+    ChunkRead,
+    DocumentCreate,
+    DocumentPublic,
+    ExtractedTextRead,
+    ProcessResult,
+)
 from app.services import document_service
 from app.utils.text_extraction import (
     SUPPORTED_EXTENSIONS,
@@ -52,6 +58,23 @@ _CONTENT_TYPES = {
     "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
 }
 
+_ACCEPTED_MIME_TYPES = {
+    "pdf": {"application/pdf"},
+    "txt": {"text/plain"},
+    "csv": {"text/csv", "application/csv", "application/vnd.ms-excel", "text/plain"},
+    "docx": {
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "application/zip",
+    },
+    "xlsx": {
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "application/zip",
+    },
+    "png": {"image/png"},
+    "jpg": {"image/jpeg"},
+    "jpeg": {"image/jpeg"},
+}
+
 
 @router.get("/test")
 async def documents_test():
@@ -83,6 +106,15 @@ def _signature_ok(ext: str, first_bytes: bytes) -> bool:
     return True
 
 
+def _mime_matches_extension(ext: str, supplied_mime: str | None) -> bool:
+    if not supplied_mime:
+        return True
+    mime = supplied_mime.split(";", 1)[0].strip().lower()
+    if mime == "application/octet-stream":
+        return True
+    return mime in _ACCEPTED_MIME_TYPES.get(ext, set())
+
+
 def _resolve_inside_uploads(stored_path: str) -> Path | None:
     """Returns the real file path, or None if it would leave the uploads folder."""
     base = settings.upload_dir.resolve()
@@ -108,6 +140,11 @@ def upload_document(
             status_code=400,
             detail="File type not allowed. Allowed types: "
             + ", ".join(settings.allowed_extensions_list),
+        )
+    if not _mime_matches_extension(ext, file.content_type):
+        raise HTTPException(
+            status_code=400,
+            detail="Uploaded MIME type does not match the file extension.",
         )
 
     # Stored under a random name, so the uploaded name is never used as a path.
@@ -199,6 +236,34 @@ def download_my_document(
     )
 
 
+@router.get("/{document_id}/text", response_model=ExtractedTextRead)
+def read_my_document_text(
+    document_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Returns extracted text only for one of your successfully processed files."""
+    document = document_service.get_document(db, current_user.id, document_id)
+    if document is None:
+        raise _not_found()
+    if document.status != "processed":
+        raise HTTPException(
+            status_code=409,
+            detail="This document has not been processed yet.",
+        )
+    text = document_service.get_extracted_text(db, document)
+    if text is None:
+        raise HTTPException(
+            status_code=409,
+            detail="Extracted text is not available for this document.",
+        )
+    return ExtractedTextRead(
+        document_id=document.id,
+        text=text,
+        character_count=len(text),
+    )
+
+
 @router.post("/{document_id}/process", response_model=ProcessResult)
 def process_my_document(
     document_id: int,
@@ -212,26 +277,50 @@ def process_my_document(
     document = document_service.get_document(db, current_user.id, document_id)
     if document is None:
         raise _not_found()
+    if document.status == "processing":
+        raise HTTPException(
+            status_code=409,
+            detail="This document is already being processed.",
+        )
+    if document.status == "processed":
+        text = document_service.get_extracted_text(db, document)
+        if text is not None:
+            return ProcessResult(
+                document=document,
+                chunk_count=document_service.count_chunks(db, document.id),
+                character_count=len(text),
+            )
+
     path = _resolve_inside_uploads(document.stored_path)
     if path is None or not path.is_file():
         raise _not_found("File not found on the server.")
 
     ext = path.suffix.lower().lstrip(".")
     if ext not in SUPPORTED_EXTENSIONS:
+        error = "Cannot process .%s files. Supported types: %s" % (
+            ext,
+            ", ".join(SUPPORTED_EXTENSIONS),
+        )
+        document_service.mark_failed(db, document, error)
         raise HTTPException(
             status_code=415,
-            detail="Cannot process .%s files. Supported types: %s"
-            % (ext, ", ".join(SUPPORTED_EXTENSIONS)),
+            detail=error,
         )
 
+    document_service.mark_processing(db, document)
     try:
         text = extract_text(path, ext)
     except ExtractionError as exc:
-        document_service.mark_failed(db, document)
+        document_service.mark_failed(db, document, str(exc))
         raise HTTPException(status_code=422, detail=str(exc))
+    except OSError:
+        logger.exception("Could not read uploaded document %s", document.id)
+        error = "The uploaded document could not be read."
+        document_service.mark_failed(db, document, error)
+        raise HTTPException(status_code=422, detail=error)
 
     chunks = chunk_text(text, settings.rag_chunk_size, settings.rag_chunk_overlap)
-    document = document_service.replace_chunks(db, document, chunks)
+    document = document_service.replace_chunks(db, document, chunks, text)
     return ProcessResult(
         document=document, chunk_count=len(chunks), character_count=len(text)
     )

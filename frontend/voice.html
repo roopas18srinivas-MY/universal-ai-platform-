@@ -42,6 +42,15 @@
           <label for="transcript">Transcript</label>
           <textarea id="transcript" placeholder="Your spoken words will appear here..."></textarea>
         </div>
+        <div class="btn-row">
+          <button class="btn" id="ask-voice-btn" type="button">Ask AI about transcript</button>
+        </div>
+        <p class="error-text" id="voice-chat-error" role="status"></p>
+        <div class="form-row">
+          <label for="voice-reply">AI response</label>
+          <textarea id="voice-reply" readonly placeholder="The chatbot response will appear here..."></textarea>
+        </div>
+        <button class="btn secondary" id="speak-reply-btn" type="button" disabled>Speak AI response</button>
       </div>
 
       <!-- Voice output -->
@@ -74,7 +83,9 @@
     </div>
   </div>
 
+  <script src="js/session.js"></script>
   <script src="js/layout.js"></script>
+  <script src="js/chat-api.js"></script>
   <script src="js/voice.js"></script>
 </body>
 </html>

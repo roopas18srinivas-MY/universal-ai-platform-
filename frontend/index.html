@@ -14,12 +14,18 @@
     <div id="app-topbar"></div>
 
     <div class="content">
-      <h3 class="section-title">Your activity</h3>
+      <h3 class="section-title" id="dashboard-greeting">Your activity</h3>
+      <p class="small-msg" id="dashboard-message" aria-live="polite"></p>
       <div class="grid">
-        <div class="card"><h3>Questions Asked</h3><div class="number">0</div></div>
-        <div class="card"><h3>Documents Uploaded</h3><div class="number">0</div></div>
-        <div class="card"><h3>Discussions Joined</h3><div class="number">0</div></div>
-        <div class="card"><h3>Topics Explored</h3><div class="number">0</div></div>
+        <div class="card"><h3>Questions Asked</h3><div class="number" id="stat-questions">—</div></div>
+        <div class="card"><h3>Documents Uploaded</h3><div class="number" id="stat-documents">—</div></div>
+        <div class="card"><h3>Conversations</h3><div class="number" id="stat-conversations">—</div></div>
+        <div class="card"><h3>Datasets Analyzed</h3><div class="number" id="stat-datasets">—</div></div>
+      </div>
+
+      <div class="card mt">
+        <h3 class="section-title">Recent activity</h3>
+        <ul class="activity-list" id="dashboard-activity"></ul>
       </div>
 
       <h3 class="section-title">Quick actions</h3>
@@ -34,5 +40,7 @@
 
 <script src="js/session.js"></script>
 <script src="js/layout.js"></script>
+<script src="js/activity.js"></script>
+<script src="js/dashboard.js"></script>
 </body>
 </html>

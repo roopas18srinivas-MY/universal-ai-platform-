@@ -26,6 +26,8 @@ class DocumentRead(BaseModel):
     content_type: str | None
     size_bytes: int
     status: str
+    processed_at: datetime | None
+    processing_error: str | None
     created_at: datetime
     updated_at: datetime
 
@@ -40,6 +42,8 @@ class DocumentPublic(BaseModel):
     content_type: str | None
     size_bytes: int
     status: str
+    processed_at: datetime | None
+    processing_error: str | None
     created_at: datetime
     updated_at: datetime
 
@@ -59,4 +63,10 @@ class ProcessResult(BaseModel):
 
     document: DocumentPublic
     chunk_count: int
+    character_count: int
+
+
+class ExtractedTextRead(BaseModel):
+    document_id: int
+    text: str
     character_count: int

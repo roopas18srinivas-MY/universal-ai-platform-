@@ -15,10 +15,6 @@
 
     <div class="content">
 
-      <div class="notice no-print">
-        Demo data: these numbers are samples. Real activity will appear after the backend is connected.
-      </div>
-
       <div class="report-head">
         <div>
           <h3 id="student-name">Student</h3>
@@ -27,21 +23,54 @@
         </div>
         <button class="btn no-print" id="print-btn">🖨️ Print / Save as PDF</button>
       </div>
+      <p class="small-msg" id="report-message" aria-live="polite"></p>
 
       <div class="grid">
-        <div class="card"><h3>Questions Asked</h3><div class="number" id="stat-questions">0</div></div>
-        <div class="card"><h3>Documents Uploaded</h3><div class="number" id="stat-documents">0</div></div>
-        <div class="card"><h3>Discussions Joined</h3><div class="number" id="stat-discussions">0</div></div>
-        <div class="card"><h3>Contributions Made</h3><div class="number" id="stat-contributions">0</div></div>
+        <div class="card"><h3>Questions Asked</h3><div class="number" id="stat-questions">—</div></div>
+        <div class="card"><h3>Documents Uploaded</h3><div class="number" id="stat-documents">—</div></div>
+        <div class="card"><h3>Conversations</h3><div class="number" id="stat-conversations">—</div></div>
+        <div class="card"><h3>Learning Topics</h3><div class="number" id="stat-progress">—</div></div>
+      </div>
+
+      <div class="card">
+        <h3 class="section-title">Track learning progress</h3>
+        <form id="progress-form" class="progress-form">
+          <div class="progress-field">
+            <label for="progress-topic">Topic</label>
+            <input id="progress-topic" type="text" maxlength="200" required>
+          </div>
+          <div class="progress-field">
+            <label for="progress-status">Status</label>
+            <select id="progress-status">
+              <option value="not_started">Not started</option>
+              <option value="in_progress">In progress</option>
+              <option value="completed">Completed</option>
+            </select>
+          </div>
+          <div class="progress-field">
+            <label for="progress-score">Score (optional)</label>
+            <input id="progress-score" type="number" min="0" max="100" step="0.1">
+          </div>
+          <button class="btn" type="submit" id="progress-add-btn">Add topic</button>
+        </form>
+        <p class="small-msg" id="progress-message" aria-live="polite"></p>
+        <div class="table-scroll">
+          <table class="data-table">
+            <thead>
+              <tr><th>Topic</th><th>Status</th><th>Score</th><th>Actions</th></tr>
+            </thead>
+            <tbody id="progress-list"></tbody>
+          </table>
+        </div>
       </div>
 
       <div class="chart-grid">
         <div class="card">
-          <h3 class="section-title">Questions by topic</h3>
+          <h3 class="section-title">Learning progress by status</h3>
           <div class="chart-box short"><canvas id="topic-chart"></canvas></div>
         </div>
         <div class="card">
-          <h3 class="section-title">Activity this week</h3>
+          <h3 class="section-title">Saved records updated this week</h3>
           <div class="chart-box short"><canvas id="week-chart"></canvas></div>
         </div>
       </div>
@@ -54,8 +83,12 @@
     </div>
   </div>
 
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"
+          integrity="sha384-bs/nf9FbdNouRbMiFcrcZfLXYPKiPaGVGplVbv7dLGECccEXDW+S3zjqSKR5ZEaD"
+          crossorigin="anonymous"></script>
+  <script src="js/session.js"></script>
   <script src="js/layout.js"></script>
+  <script src="js/activity.js"></script>
   <script src="js/progress.js"></script>
 </body>
 </html>

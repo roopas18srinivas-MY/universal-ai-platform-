@@ -63,6 +63,7 @@ body {
   border-radius: 20px;
   font-size: 14px;
 }
+.topbar-actions { display: flex; align-items: center; gap: 10px; }
 .content { padding: 28px; }
 
 /* ---------- Cards ---------- */
@@ -154,6 +155,15 @@ body {
   cursor: pointer;
 }
 .chat-input button:disabled { opacity: 0.5; cursor: not-allowed; }
+.chat-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-bottom: 1px solid #e5e7eb;
+}
+.chat-toolbar label { font-size: 14px; color: var(--muted); }
+.chat-toolbar select { min-width: 0; flex: 1; padding: 8px; border: 1px solid #d1d5db; border-radius: 8px; }
 
 
 .chat-messages {
@@ -216,6 +226,7 @@ body {
 .upload-area p { color: var(--muted); font-size: 14px; margin-top: 6px; }
 
 .doc-section { margin-top: 24px; }
+.table-scroll { overflow-x: auto; }
 .doc-table { width: 100%; border-collapse: collapse; margin-top: 10px; }
 .doc-table th, .doc-table td {
   text-align: left;
@@ -235,6 +246,8 @@ body {
   color: #92400e;
 }
 .badge.done { background: #d1fae5; color: #065f46; }
+.doc-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.doc-actions .btn { padding: 6px 9px; font-size: 12px; }
 
 .remove-btn {
   background: none;
@@ -245,19 +258,35 @@ body {
 }
 
 .graph-placeholder {
-  height: 280px;
+  min-height: 180px;
   margin-top: 10px;
   border-radius: 10px;
   background: var(--bg);
   display: flex;
   flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  color: var(--text);
+  padding: 20px;
+}
+.graph-placeholder.empty {
+  min-height: 280px;
   align-items: center;
   justify-content: center;
   color: var(--muted);
   text-align: center;
-  padding: 20px;
 }
 .graph-placeholder .icon { font-size: 40px; margin-bottom: 8px; }
+.document-text {
+  max-height: 450px;
+  overflow: auto;
+  padding: 14px;
+  border-radius: 8px;
+  background: var(--bg);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+}
 /* ---------- Data Analysis page ---------- */
 .btn {
   background: var(--primary);
@@ -281,6 +310,21 @@ body {
   white-space: nowrap;
 }
 .data-table th { background: var(--bg); font-weight: 600; }
+.progress-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  align-items: end;
+  gap: 10px;
+}
+.progress-form label { font-size: 13px; font-weight: 600; }
+.progress-form input,
+.progress-form select {
+  min-width: 0;
+  padding: 9px 10px;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  font: inherit;
+}
 
 .column-picker { margin: 10px 0 16px; font-size: 14px; }
 .column-picker select {
@@ -473,6 +517,36 @@ body {
   border-radius: 8px;
   font-size: 13px;
   margin-bottom: 18px;
+}
+
+@media (max-width: 700px) {
+  body { display: block; }
+  .sidebar {
+    position: relative;
+    width: 100%;
+    height: auto;
+    padding: 8px;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    white-space: nowrap;
+  }
+  .sidebar .logo { display: none; }
+  .sidebar a { display: inline-block; flex: 0 0 auto; margin: 0; padding: 9px 10px; }
+  .main { margin-left: 0; }
+  .topbar { padding: 12px 14px; flex-wrap: wrap; gap: 8px; }
+  .topbar h2 { flex: 1 0 100%; font-size: 18px; }
+  .topbar-actions { width: 100%; justify-content: space-between; }
+  .content { padding: 16px 12px; }
+  .chat-box { height: calc(100vh - 190px); min-height: 380px; }
+  .msg { max-width: 90%; }
+  .chat-toolbar { flex-wrap: wrap; }
+  .chat-toolbar label { flex: 1 0 100%; }
+  .chat-input { gap: 6px; padding: 10px; }
+  .chat-input button { padding: 0 14px; }
+  .chart-grid { grid-template-columns: 1fr; }
 }
 
 /* ---------- Printing (Save as PDF) ---------- */

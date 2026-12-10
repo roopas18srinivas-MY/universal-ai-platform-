@@ -12,6 +12,7 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 
 from fastapi import FastAPI, Request
+from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -31,6 +32,7 @@ from app.api import (
     campus,
     chatbot,
     documents,
+    knowledge_graph,
     profile,
     progress,
     video,
@@ -113,6 +115,7 @@ async def http_exception_handler(request: Request, exc: StarletteHTTPException):
     return JSONResponse(
         status_code=exc.status_code,
         content={"success": False, "error": exc.detail},
+        headers=exc.headers,
     )
 
 
@@ -124,7 +127,7 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
         content={
             "success": False,
             "error": "Invalid request data.",
-            "details": exc.errors(),
+            "details": jsonable_encoder(exc.errors()),
         },
     )
 
@@ -145,6 +148,7 @@ async def unhandled_exception_handler(request: Request, exc: Exception):
 app.include_router(auth.router)
 app.include_router(chatbot.router)
 app.include_router(documents.router)
+app.include_router(knowledge_graph.router)
 app.include_router(analysis.router)
 app.include_router(campus.router)
 app.include_router(profile.router)

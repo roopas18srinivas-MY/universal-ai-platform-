@@ -20,6 +20,43 @@
         <div class="campus-side">
 
           <div class="card">
+            <h3 class="section-title">Campus updates</h3>
+            <p class="hint" id="campus-load-status">Loading campus information...</p>
+            <div id="campus-information"></div>
+            <h4>Departments</h4>
+            <div id="campus-departments"></div>
+            <h4>Announcements</h4>
+            <div id="campus-announcements"></div>
+            <h4>Upcoming events</h4>
+            <div id="campus-events"></div>
+          </div>
+
+          <div class="card" id="campus-admin" hidden>
+            <h3 class="section-title">Campus content administration</h3>
+            <div class="form-row">
+              <label for="department-name">Add department</label>
+              <input type="text" id="department-name" maxlength="120" placeholder="Department name">
+              <button class="btn" id="add-department-btn" type="button">Add department</button>
+            </div>
+            <div class="form-row">
+              <label for="announcement-title">Create announcement</label>
+              <input type="text" id="announcement-title" maxlength="200" placeholder="Title">
+              <textarea id="announcement-body" maxlength="12000" placeholder="Announcement details"></textarea>
+              <button class="btn" id="add-announcement-btn" type="button">Publish announcement</button>
+            </div>
+            <div class="form-row">
+              <label for="event-title">Create event</label>
+              <input type="text" id="event-title" maxlength="200" placeholder="Event title">
+              <textarea id="event-description" maxlength="12000" placeholder="Event details"></textarea>
+              <label for="event-starts-at">Starts at</label>
+              <input type="datetime-local" id="event-starts-at">
+              <input type="text" id="event-location" maxlength="255" placeholder="Location (optional)">
+              <button class="btn" id="add-event-btn" type="button">Publish event</button>
+            </div>
+            <p class="small-msg" id="campus-admin-status" role="status"></p>
+          </div>
+
+          <div class="card">
             <h3 class="section-title">Discussion rooms</h3>
             <div id="room-list"></div>
           </div>
@@ -72,7 +109,9 @@
     </div>
   </div>
 
+  <script src="js/session.js"></script>
   <script src="js/layout.js"></script>
+  <script src="js/chat-api.js"></script>
   <script src="js/campus.js"></script>
 </body>
 </html>

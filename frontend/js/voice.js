@@ -4,6 +4,10 @@ const clearBtn = document.getElementById("clear-btn");
 const micError = document.getElementById("mic-error");
 const transcript = document.getElementById("transcript");
 const speechLang = document.getElementById("speech-lang");
+const askVoiceBtn = document.getElementById("ask-voice-btn");
+const voiceChatError = document.getElementById("voice-chat-error");
+const voiceReply = document.getElementById("voice-reply");
+const speakReplyBtn = document.getElementById("speak-reply-btn");
 
 const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 let recognition = null;
@@ -123,4 +127,31 @@ speakBtn.addEventListener("click", function () {
 
 stopBtn.addEventListener("click", function () {
   window.speechSynthesis.cancel();
+});
+
+askVoiceBtn.addEventListener("click", async function () {
+  const question = transcript.value.trim();
+  voiceChatError.textContent = "";
+  if (!question) {
+    voiceChatError.textContent = "Record or enter a transcript before asking the assistant.";
+    return;
+  }
+
+  askVoiceBtn.disabled = true;
+  askVoiceBtn.textContent = "Sending...";
+  try {
+    const reply = await PlatformChat.sendMessage(question, "Voice conversation");
+    voiceReply.value = reply;
+    speakReplyBtn.disabled = false;
+  } catch (error) {
+    voiceChatError.textContent = error.message || "The assistant request failed.";
+  } finally {
+    askVoiceBtn.disabled = false;
+    askVoiceBtn.textContent = "Ask AI about transcript";
+  }
+});
+
+speakReplyBtn.addEventListener("click", function () {
+  speakText.value = voiceReply.value;
+  speakBtn.click();
 });

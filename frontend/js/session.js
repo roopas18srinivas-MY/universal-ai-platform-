@@ -50,7 +50,8 @@
   async function request(method, path, body, options) {
     const opts = options || {};
     const headers = {};
-    if (body !== undefined) headers["Content-Type"] = "application/json";
+    const isFormData = typeof FormData !== "undefined" && body instanceof FormData;
+    if (body !== undefined && !isFormData) headers["Content-Type"] = "application/json";
 
     if (opts.auth) {
       const session = getSession();
@@ -61,24 +62,50 @@
     const controller = new AbortController();
     const timer = setTimeout(function () { controller.abort(); }, opts.timeout || 15000);
 
-    let response;
     try {
-      response = await fetch(API_BASE + path, {
+      const response = await fetch(API_BASE + path, {
         method: method,
         headers: headers,
-        body: body === undefined ? undefined : JSON.stringify(body),
+        body: body === undefined ? undefined : isFormData ? body : JSON.stringify(body),
         signal: controller.signal,
       });
+      let data = null;
+      try {
+        if (response.status !== 204) data = await response.json();
+      } catch (err) {
+        data = null;
+      }
+      return { ok: response.ok, status: response.status, data: data, failure: "" };
     } catch (err) {
       const timedOut = err && err.name === "AbortError";
       return { ok: false, status: 0, data: null, failure: timedOut ? "timeout" : "network" };
     } finally {
       clearTimeout(timer);
     }
+  }
 
-    let data = null;
-    try { data = await response.json(); } catch (err) { data = null; }
-    return { ok: response.ok, status: response.status, data: data, failure: "" };
+  async function download(path) {
+    const session = getSession();
+    if (!session) return { ok: false, status: 401, data: null, blob: null };
+
+    const controller = new AbortController();
+    const timer = setTimeout(function () { controller.abort(); }, 30000);
+    try {
+      const response = await fetch(API_BASE + path, {
+        headers: { "Authorization": "Bearer " + session.access_token },
+        signal: controller.signal,
+      });
+      if (!response.ok) {
+        let data = null;
+        try { data = await response.json(); } catch (err) { data = null; }
+        return { ok: false, status: response.status, data: data, blob: null };
+      }
+      return { ok: true, status: response.status, data: null, blob: await response.blob() };
+    } catch (err) {
+      return { ok: false, status: 0, data: null, blob: null };
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   window.App = {
@@ -89,6 +116,7 @@
     goToLogin: goToLogin,
     messageFrom: messageFrom,
     request: request,
+    download: download,
   };
 
   // Login check for every page except login and register.

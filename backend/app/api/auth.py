@@ -1,10 +1,11 @@
 ﻿"""Authentication router: signup and login."""
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
+from app.core.login_rate_limit import login_attempt_limiter
 from app.core.security import create_access_token, hash_password, verify_password
 from app.api.deps import get_current_user
 from app.database.session import get_db
@@ -55,7 +56,11 @@ def signup(payload: SignupRequest, db: Session = Depends(get_db)):
 
 
 @router.post("/login", response_model=TokenResponse)
-def login(payload: LoginRequest, db: Session = Depends(get_db)):
+def login(
+    payload: LoginRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+):
     """Checks the credentials and returns an access token."""
     identifier = payload.identifier.strip()
     if "@" in identifier:
@@ -63,16 +68,35 @@ def login(payload: LoginRequest, db: Session = Depends(get_db)):
     else:
         user = user_service.get_user_by_username(db, identifier)
 
+    client_ip = request.client.host if request.client else None
+    retry_after = login_attempt_limiter.retry_after(
+        client_ip,
+        user.id if user else None,
+        identifier,
+    )
+    if retry_after:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many failed login attempts. Please try again later.",
+            headers={"Retry-After": str(retry_after)},
+        )
+
     stored_hash = user.password_hash if user else _DUMMY_HASH
     password_ok = verify_password(payload.password, stored_hash)
 
     if user is None or not password_ok or not user.is_active:
+        login_attempt_limiter.record_failure(
+            client_ip,
+            user.id if user else None,
+            identifier,
+        )
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid credentials.",
             headers={"WWW-Authenticate": "Bearer"},
         )
 
+    login_attempt_limiter.clear_account(user.id)
     return TokenResponse(
         access_token=create_access_token(user.id),
         expires_in=settings.access_token_expire_minutes * 60,

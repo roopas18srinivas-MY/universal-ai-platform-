@@ -1,17 +1,33 @@
 # Secrets - never commit
 .env
+.env.*
+!.env.example
 backend/.env
+backend/.env.*
+!backend/.env.example
 
 # Python
 venv/
+.venv/
 __pycache__/
 *.pyc
 *.bak
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage*
+htmlcov/
 
 # Runtime data created while the app runs
 backend/data/
 backend/uploads/
 backend/logs/
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+*.log
 
 # Frontend
 node_modules/

@@ -42,3 +42,21 @@ class DocumentPublic(BaseModel):
     status: str
     created_at: datetime
     updated_at: datetime
+
+
+class ChunkRead(BaseModel):
+    """One piece of a processed document's text."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    chunk_index: int
+    content: str
+
+
+class ProcessResult(BaseModel):
+    """Returned after a document has been processed."""
+
+    document: DocumentPublic
+    chunk_count: int
+    character_count: int

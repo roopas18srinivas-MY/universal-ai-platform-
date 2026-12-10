@@ -4,7 +4,7 @@ import logging
 import uuid
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile, status
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
@@ -12,8 +12,14 @@ from app.api.deps import get_current_user
 from app.core.config import settings
 from app.database.session import get_db
 from app.models.user import User
-from app.schemas.document import DocumentCreate, DocumentPublic
+from app.schemas.document import ChunkRead, DocumentCreate, DocumentPublic, ProcessResult
 from app.services import document_service
+from app.utils.text_extraction import (
+    SUPPORTED_EXTENSIONS,
+    ExtractionError,
+    chunk_text,
+    extract_text,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -191,6 +197,65 @@ def download_my_document(
         media_type=document.content_type or "application/octet-stream",
         headers={"X-Content-Type-Options": "nosniff"},
     )
+
+
+@router.post("/{document_id}/process", response_model=ProcessResult)
+def process_my_document(
+    document_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Reads the text of one of your documents and stores it as chunks.
+
+    Safe to call again: the old chunks are replaced by the new ones.
+    """
+    document = document_service.get_document(db, current_user.id, document_id)
+    if document is None:
+        raise _not_found()
+    path = _resolve_inside_uploads(document.stored_path)
+    if path is None or not path.is_file():
+        raise _not_found("File not found on the server.")
+
+    ext = path.suffix.lower().lstrip(".")
+    if ext not in SUPPORTED_EXTENSIONS:
+        raise HTTPException(
+            status_code=415,
+            detail="Cannot process .%s files. Supported types: %s"
+            % (ext, ", ".join(SUPPORTED_EXTENSIONS)),
+        )
+
+    try:
+        text = extract_text(path, ext)
+    except ExtractionError as exc:
+        document_service.mark_failed(db, document)
+        raise HTTPException(status_code=422, detail=str(exc))
+
+    chunks = chunk_text(text, settings.rag_chunk_size, settings.rag_chunk_overlap)
+    document = document_service.replace_chunks(db, document, chunks)
+    return ProcessResult(
+        document=document, chunk_count=len(chunks), character_count=len(text)
+    )
+
+
+@router.get("/{document_id}/chunks", response_model=list[ChunkRead])
+def read_my_document_chunks(
+    document_id: int,
+    skip: int = Query(default=0, ge=0),
+    limit: int = Query(default=50, ge=1, le=200),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Returns the text chunks of one of your processed documents."""
+    document = document_service.get_document(db, current_user.id, document_id)
+    if document is None:
+        raise _not_found()
+    if document.status != "processed":
+        raise HTTPException(
+            status_code=409,
+            detail="This document has not been processed yet. "
+            "Call POST /api/documents/{id}/process first.",
+        )
+    return document_service.list_chunks(db, document.id, skip, limit)
 
 
 @router.delete("/{document_id}", status_code=status.HTTP_204_NO_CONTENT)

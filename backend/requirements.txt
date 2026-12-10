@@ -7,3 +7,5 @@ alembic
 pwdlib[argon2]
 PyJWT
 google-genai>=1.0
+
+pypdf

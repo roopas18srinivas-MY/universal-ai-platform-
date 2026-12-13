@@ -1,4 +1,5 @@
 import unittest
+from pydantic import ValidationError
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
@@ -17,6 +18,7 @@ from app.models.document_chunk import DocumentChunk
 from app.models.knowledge_graph import KnowledgeGraphEdge, KnowledgeGraphNode
 from app.models.user import User
 from app.schemas.knowledge_graph import (
+    GeminiKnowledgeGraphExtraction,
     KnowledgeGraphExtraction,
     ExtractedEntity,
     ExtractedRelationship,
@@ -24,6 +26,33 @@ from app.schemas.knowledge_graph import (
 from app.services import document_service, gemini_service
 from app.services.gemini_service import AIResponseError
 
+def _as_transport(extraction: KnowledgeGraphExtraction) -> GeminiKnowledgeGraphExtraction:
+    """Builds the Gemini wire shape independently of to_internal()."""
+    return GeminiKnowledgeGraphExtraction.model_validate(
+        {
+            "nodes": [
+                {
+                    "name": node.name,
+                    "entity_type": node.entity_type,
+                    "properties": [
+                        {"key": key, "value": value}
+                        for key, value in node.properties.items()
+                    ],
+                    "source_text": node.source_text,
+                }
+                for node in extraction.nodes
+            ],
+            "edges": [edge.model_dump() for edge in extraction.edges],
+        }
+    )
+
+
+def _validation_error() -> ValidationError:
+    try:
+        ExtractedEntity.model_validate({})
+    except ValidationError as exc:
+        return exc
+    raise AssertionError("An empty entity should not be valid.")
 
 class KnowledgeGraphApiTests(unittest.TestCase):
     def setUp(self):
@@ -136,13 +165,16 @@ class KnowledgeGraphApiTests(unittest.TestCase):
                 ),
             ],
         )
+    @classmethod
+    def  _valid_transport(cls):
+        return _as_transport(cls._valid_extraction())
 
     def test_generate_retrieve_deduplicate_and_cache_graph(self):
         route = f"/api/documents/{self.document_id}/knowledge-graph"
         with patch(
             "app.services.knowledge_graph_service.gemini_service."
             "generate_structured_response",
-            return_value=self._valid_extraction(),
+            return_value=self._valid_transport(),
         ) as generate:
             created = self.client.post(route, json={})
             self.assertEqual(created.status_code, 200, created.text)
@@ -158,7 +190,10 @@ class KnowledgeGraphApiTests(unittest.TestCase):
             self.assertEqual(cached.status_code, 200, cached.text)
             self.assertEqual(cached.json()["id"], body["id"])
             generate.assert_called_once()
-
+            self.assertIs(
+                generate.call_args.args[1],
+                GeminiKnowledgeGraphExtraction,
+)
         retrieved = self.client.get(route)
         self.assertEqual(retrieved.status_code, 200, retrieved.text)
         self.assertEqual(retrieved.json(), body)
@@ -184,7 +219,10 @@ class KnowledgeGraphApiTests(unittest.TestCase):
         with patch(
             "app.services.knowledge_graph_service.gemini_service."
             "generate_structured_response",
-            side_effect=[self._valid_extraction(), KnowledgeGraphExtraction()],
+            side_effect=[
+                self._valid_transport(),
+                _as_transport(KnowledgeGraphExtraction()),
+            ]
         ) as generate:
             first = self.client.post(route, json={})
             replacement = self.client.post(route, json={"force": True})
@@ -201,7 +239,7 @@ class KnowledgeGraphApiTests(unittest.TestCase):
         with patch(
             "app.services.knowledge_graph_service.gemini_service."
             "generate_structured_response",
-            return_value=self._valid_extraction(),
+            return_value=self._valid_transport(),
         ):
             self.assertEqual(self.client.post(route).status_code, 200)
 
@@ -239,7 +277,7 @@ class KnowledgeGraphApiTests(unittest.TestCase):
         with patch(
             "app.services.knowledge_graph_service.gemini_service."
             "generate_structured_response",
-            return_value=invalid,
+            return_value=_as_transport(invalid),
         ):
             response = self.client.post(route)
         self.assertEqual(response.status_code, 502)
@@ -263,7 +301,84 @@ class KnowledgeGraphApiTests(unittest.TestCase):
             unavailable = self.client.post(route)
         self.assertEqual(unavailable.status_code, 503)
         self.assertEqual(self.client.get(route).status_code, 404)
+    def test_transport_properties_are_converted_and_persisted(self):
+        route = f"/api/documents/{self.document_id}/knowledge-graph"
+        transport = GeminiKnowledgeGraphExtraction.model_validate(
+            {
+                "nodes": [
+                    {
+                        "name": "Ada Lovelace",
+                        "entity_type": "Person",
+                        "properties": [
+                            {"key": "occupation", "value": "mathematician"},
+                            {"key": "occupation", "value": "poet"},
+                        ],
+                        "source_text": "Ada Lovelace, a mathematician",
+                    }
+                ],
+                "edges": [],
+            }
+        )
+        with patch(
+            "app.services.knowledge_graph_service.gemini_service."
+            "generate_structured_response",
+            return_value=transport,
+        ):
+            created = self.client.post(route)
+        self.assertEqual(created.status_code, 200, created.text)
+        expected = {"occupation": "mathematician"}
+        self.assertEqual(created.json()["nodes"][0]["properties"], expected)
+        self.assertEqual(
+            self.client.get(route).json()["nodes"][0]["properties"],
+            expected,
+        )
+    def test_conversion_failure_returns_502_and_persists_nothing(self):
+        route = f"/api/documents/{self.document_id}/knowledge-graph"
+        with patch(
+            "app.services.knowledge_graph_service.gemini_service."
+            "generate_structured_response",
+            return_value=self._valid_transport(),
+        ), patch.object(
+            GeminiKnowledgeGraphExtraction,
+            "to_internal",
+            side_effect=_validation_error(),
+        ):
+            response = self.client.post(route)
+        self.assertEqual(response.status_code, 502)
+        self.assertEqual(self.client.get(route).status_code, 404)
 
+    def test_over_limit_ai_output_returns_502_and_persists_nothing(self):
+        route = f"/api/documents/{self.document_id}/knowledge-graph"
+        cases = {
+            "name over 255 characters": {
+                "name": "x" * 256,
+                "entity_type": "Person",
+                "properties": [],
+                "source_text": "Ada Lovelace",
+            },
+            "empty source_text": {
+                "name": "Ada Lovelace",
+                "entity_type": "Person",
+                "properties": [],
+                "source_text": "",
+            },
+        }
+        for label, node in cases.items():
+            with self.subTest(label):
+                transport = GeminiKnowledgeGraphExtraction.model_validate(
+                    {"nodes": [node], "edges": []}
+                )
+                with patch(
+                    "app.services.knowledge_graph_service.gemini_service."
+                    "generate_structured_response",
+                    return_value=transport,
+                ):
+                    response = self.client.post(route)
+                self.assertEqual(response.status_code, 502, response.text)
+                self.assertEqual(
+                    response.json()["error"], "The AI returned invalid graph data."
+                )
+                self.assertEqual(self.client.get(route).status_code, 404)
 
 class GeminiStructuredResponseTests(unittest.TestCase):
     def test_parsed_response_is_validated_against_schema(self):

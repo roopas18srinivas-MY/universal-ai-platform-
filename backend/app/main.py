@@ -6,16 +6,18 @@ frontend can talk to it, registers all feature routers, and defines
 the root and health endpoints. Configurable values come from
 app/core/config.py.
 """
-
+import io
 import logging
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
+from gtts import gTTS
+from pydantic import BaseModel
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 # The central settings object (validated when this import runs)
@@ -182,7 +184,21 @@ async def health_check():
         "database": "connected" if await run_in_threadpool(check_database) else "unavailable",
         "timestamp": datetime.now(timezone.utc).isoformat(),
     }
+class TTSRequest(BaseModel):
+    text: str
+    lang: str
 
+
+@app.post("/api/tts")
+def text_to_speech(req: TTSRequest):
+    """Turns text into speech audio for languages the browser has no voice for."""
+    if req.lang not in {"en", "hi", "kn", "ta", "te"}:
+        raise HTTPException(status_code=400, detail="Unsupported language")
+    if not req.text.strip():
+        raise HTTPException(status_code=400, detail="No text")
+    buffer = io.BytesIO()
+    gTTS(text=req.text[:3000], lang=req.lang).write_to_fp(buffer)
+    return Response(content=buffer.getvalue(), media_type="audio/mpeg")
 
 # ---------------------------------------------------------------------------
 # 7. Optional: start the server with `python -m app.main` (run from backend/)

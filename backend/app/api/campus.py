@@ -1,6 +1,6 @@
 """Authenticated campus information and administrator content routes."""
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Response,  UploadFile, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -21,7 +21,20 @@ from app.schemas.campus import (
     EventRead,
     EventUpdate,
 )
+
 from app.services import campus_service
+from app.schemas.campus import WorkCreate, WorkRead, WorkUpdate
+from app.schemas.campus import RoomCreate, RoomInvite, RoomJoin, RoomMessageCreate
+from app.services import campus_work_service
+from app.services import campus_room_service
+
+import uuid
+from pathlib import Path
+
+from fastapi.responses import FileResponse
+
+from app.core.config import settings
+from app.services import email_service
 
 router = APIRouter(prefix="/api/campus", tags=["Campus"])
 
@@ -311,3 +324,278 @@ def delete_event(
         raise _not_found("Event")
     campus_service.delete_event(db, event)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+
+@router.get("/work", response_model=list[WorkRead])
+def read_work(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    return campus_work_service.list_work(db, current_user.id)
+
+
+@router.post("/work", response_model=WorkRead, status_code=status.HTTP_201_CREATED)
+def create_work(
+    payload: WorkCreate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    return campus_work_service.create_work(db, current_user.id, payload.model_dump())
+
+
+@router.put("/work/{work_id}", response_model=WorkRead)
+def update_work(
+    work_id: int,
+    payload: WorkUpdate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    item = campus_work_service.get_work(db, current_user.id, work_id)
+    if item is None:
+        raise _not_found("Work item")
+    values = payload.model_dump(exclude_unset=True)
+    _nonempty_update(values)
+    return campus_work_service.update_work(db, item, values)
+
+
+@router.delete("/work/{work_id}")
+def delete_work(
+    work_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    item = campus_work_service.get_work(db, current_user.id, work_id)
+    if item is None:
+        raise _not_found("Work item")
+    campus_work_service.delete_work(db, item)
+    return {"deleted": True}
+
+
+
+def _room_for(db: Session, room_id: int, user: User, need_joined: bool = True):
+    """Returns (room, membership). Non-members get 404 so rooms stay private."""
+    room = campus_room_service.get_room(db, room_id)
+    member = campus_room_service.get_membership(db, room_id, user.id) if room else None
+    if room is None or member is None:
+        raise _not_found("Room")
+    if need_joined and member.status != "joined":
+        raise HTTPException(status_code=403, detail="Accept the invitation first.")
+    return room, member
+
+
+@router.get("/rooms")
+def read_rooms(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    return campus_room_service.list_rooms(db, current_user)
+
+
+@router.post("/rooms", status_code=status.HTTP_201_CREATED)
+def create_room(
+    payload: RoomCreate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    return campus_room_service.create_room(db, current_user, payload.name, payload.topic)
+
+
+@router.get("/rooms/{room_id}")
+def read_room_details(
+    room_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    room, _ = _room_for(db, room_id, current_user)
+    return campus_room_service.room_detail(db, room)
+
+
+@router.delete("/rooms/{room_id}")
+def delete_room(
+    room_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    room, _ = _room_for(db, room_id, current_user)
+    if room.owner_id != current_user.id:
+        raise HTTPException(status_code=403, detail="Only the room owner can delete it.")
+    campus_room_service.delete_room(db, room)
+    return {"deleted": True}
+
+
+def _invite_link(db: Session, room) -> str:
+    code = campus_room_service.ensure_code(db, room)
+    return settings.frontend_url.rstrip("/") + "/campus.html?join=" + code
+
+
+@router.post("/rooms/join")
+def join_room_by_link(
+    payload: RoomJoin,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    summary = campus_room_service.join_by_code(db, current_user, payload.code)
+    if summary is None:
+        raise HTTPException(status_code=404, detail="This invite link is not valid any more.")
+    return summary
+
+
+@router.get("/rooms/{room_id}/invite-link")
+def read_invite_link(
+    room_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    room, _ = _room_for(db, room_id, current_user)
+    if room.owner_id != current_user.id:
+        raise HTTPException(status_code=403, detail="Only the room owner can share the link.")
+    return {"link": _invite_link(db, room)}
+
+
+@router.post("/rooms/{room_id}/invite-link/reset")
+def reset_invite_link(
+    room_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    room, _ = _room_for(db, room_id, current_user)
+    if room.owner_id != current_user.id:
+        raise HTTPException(status_code=403, detail="Only the room owner can reset the link.")
+    campus_room_service.reset_code(db, room)
+    return {"link": _invite_link(db, room)}
+
+
+@router.post("/rooms/{room_id}/invite")
+def invite_to_room(
+    room_id: int,
+    payload: RoomInvite,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    room, _ = _room_for(db, room_id, current_user)
+    if room.owner_id != current_user.id:
+        raise HTTPException(status_code=403, detail="Only the room owner can invite people.")
+    kind, target = campus_room_service.invite_user(db, room, payload.identifier)
+    if kind == "not_found":
+        raise HTTPException(
+            status_code=404,
+            detail="No user with that username. Type their email address, or use Copy invite link.",
+        )
+    if kind == "exists":
+        raise HTTPException(status_code=409, detail=target.username + " is already in this room.")
+    email = target.email if kind == "user" else target
+    name = target.username if kind == "user" else target
+    link = _invite_link(db, room)
+    error = email_service.send_invite(email, current_user.username, room.name, link)
+    if error is None:
+        message = "Invitation emailed to " + email + "."
+    else:
+        message = name + " was invited, but the email was not sent (" + error + "). Send them the link yourself."
+    return {"message": message, "email_sent": error is None, "link": link}
+
+@router.post("/rooms/{room_id}/accept")
+def accept_room_invite(
+    room_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    _, member = _room_for(db, room_id, current_user, need_joined=False)
+    campus_room_service.accept_invite(db, member)
+    return {"status": "joined"}
+
+
+@router.post("/rooms/{room_id}/leave")
+def leave_room(
+    room_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    room, member = _room_for(db, room_id, current_user, need_joined=False)
+    if room.owner_id == current_user.id:
+        raise HTTPException(status_code=400, detail="Owners can delete the room instead of leaving it.")
+    campus_room_service.leave_room(db, member)
+    return {"left": True}
+
+
+@router.get("/rooms/{room_id}/messages")
+def read_room_messages(
+    room_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    _room_for(db, room_id, current_user)
+    return campus_room_service.list_messages(db, room_id)
+
+
+@router.post("/rooms/{room_id}/messages", status_code=status.HTTP_201_CREATED)
+def post_room_message(
+    room_id: int,
+    payload: RoomMessageCreate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    _room_for(db, room_id, current_user)
+    return campus_room_service.add_message(db, room_id, current_user, payload.text)
+
+@router.post("/rooms/{room_id}/invite")
+def invite_to_room(
+    room_id: int,
+    payload: RoomInvite,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    room, _ = _room_for(db, room_id, current_user)
+    if room.owner_id != current_user.id:
+        raise HTTPException(status_code=403, detail="Only the room owner can invite people.")
+    kind, target = campus_room_service.invite_user(db, room, payload.identifier)
+    if kind == "not_found":
+        raise HTTPException(
+            status_code=404,
+            detail="No user with that username. To invite someone who has not registered yet, type their email address.",
+        )
+    if kind == "exists":
+        raise HTTPException(status_code=409, detail=target.username + " is already in this room.")
+    email = target.email if kind == "user" else target
+    name = target.username if kind == "user" else target
+    error = email_service.send_invite(email, current_user.username, room.name, registered=(kind == "user"))
+    if error:
+        message = name + " was invited, but the email could not be sent: " + error
+    else:
+        message = "Invitation emailed to " + email + "."
+    return {"message": message, "email_sent": error is None, "email_error": error}
+
+
+
+@router.post("/rooms/{room_id}/members/{user_id}/approve")
+def approve_join_request(
+    room_id: int,
+    user_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    room, _ = _room_for(db, room_id, current_user)
+    if room.owner_id != current_user.id:
+        raise HTTPException(status_code=403, detail="Only the room owner can accept requests.")
+    member = campus_room_service.get_membership(db, room_id, user_id)
+    if member is None or member.status != "requested":
+        raise _not_found("Join request")
+    campus_room_service.accept_invite(db, member)
+    return {"status": "joined"}
+
+
+@router.post("/rooms/{room_id}/members/{user_id}/reject")
+def reject_join_request(
+    room_id: int,
+    user_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    room, _ = _room_for(db, room_id, current_user)
+    if room.owner_id != current_user.id:
+        raise HTTPException(status_code=403, detail="Only the room owner can reject requests.")
+    member = campus_room_service.get_membership(db, room_id, user_id)
+    if member is None or member.status != "requested":
+        raise _not_found("Join request")
+    campus_room_service.leave_room(db, member)
+    return {"status": "rejected"}

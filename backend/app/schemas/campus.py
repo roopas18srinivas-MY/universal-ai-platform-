@@ -1,6 +1,7 @@
 """Validated API schemas for campus information."""
 
-from datetime import datetime
+from datetime import date, datetime
+from typing import Literal
 from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -153,3 +154,55 @@ class EventRead(EventCreate):
     id: int
     created_at: datetime
     updated_at: datetime
+
+
+WorkCategory = Literal[
+    "Assignment", "Submission", "Exam", "Important date", "Personal", "Other"
+]
+WorkPriority = Literal["Low", "Medium", "High"]
+
+
+class WorkCreate(CampusInput):
+    title: str = Field(min_length=1, max_length=200)
+    notes: str | None = Field(default=None, max_length=5000)
+    category: WorkCategory = "Assignment"
+    due_date: date | None = None
+    priority: WorkPriority = "Medium"
+
+
+class WorkUpdate(CampusInput):
+    title: str | None = Field(default=None, min_length=1, max_length=200)
+    notes: str | None = Field(default=None, max_length=5000)
+    category: WorkCategory | None = None
+    due_date: date | None = None
+    priority: WorkPriority | None = None
+    is_done: bool | None = None
+
+
+class WorkRead(WorkCreate):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    is_done: bool
+    completed_at: datetime | None
+    created_at: datetime
+    updated_at: datetime
+
+
+
+class RoomCreate(CampusInput):
+    name: str = Field(min_length=3, max_length=80)
+    topic: str | None = Field(default=None, max_length=80)
+
+
+class RoomInvite(CampusInput):
+    identifier: str = Field(min_length=1, max_length=255)
+
+
+class RoomMessageCreate(CampusInput):
+    text: str = Field(min_length=1, max_length=4000)
+
+
+
+class RoomJoin(CampusInput):
+    code: str = Field(min_length=6, max_length=64)

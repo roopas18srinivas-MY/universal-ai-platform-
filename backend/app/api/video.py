@@ -10,6 +10,7 @@ from app.models.video_project import VideoProject
 from app.models.user import User
 from app.schemas.video import VideoCreate, VideoRead
 from app.services import video_service
+from app.services.gemini_service import AIResponseError
 
 router = APIRouter(prefix="/api/video", tags=["Video"])
 
@@ -40,14 +41,18 @@ async def video_protected_test(current_user: User = Depends(get_current_user)):
     response_model=VideoRead,
     status_code=status.HTTP_201_CREATED,
 )
+
 def create_video_project(
     payload: VideoCreate,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    return video_service.create_project(
-        db, current_user.id, payload.model_dump()
-    )
+    try:
+        return video_service.create_project(
+            db, current_user.id, payload.model_dump()
+        )
+    except AIResponseError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message)
 
 
 @router.get("/projects", response_model=list[VideoRead])
@@ -65,6 +70,28 @@ def read_video_project(
     db: Session = Depends(get_db),
 ):
     return _get_my_project(db, current_user, project_id)
+
+
+@router.post("/projects/{project_id}/narration/{slide_index}")
+def create_slide_narration(
+    project_id: int,
+    slide_index: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Spoken audio (WAV) for one slide of the user's own storyboard."""
+    project = _get_my_project(db, current_user, project_id)
+    try:
+        audio = video_service.synthesize_slide_audio(project, slide_index)
+    except video_service.SlideNotFoundError:
+        raise HTTPException(status_code=404, detail="Storyboard slide not found.")
+    except AIResponseError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message)
+    return Response(
+        content=audio,
+        media_type="audio/wav",
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 @router.put("/projects/{project_id}/render", response_model=VideoRead)

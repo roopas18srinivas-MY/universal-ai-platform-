@@ -5,8 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Campus Connect | Universal AI Platform</title>
   <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/campus.css">
 </head>
-<body data-title="Campus Connect">
+<body data-title="Campus Connect" class="campus-dark">
 
   <div id="app-sidebar"></div>
 
@@ -14,94 +15,142 @@
     <div id="app-topbar"></div>
 
     <div class="content">
-      <div class="campus-layout">
+      <div class="cc-grid">
 
-        <!-- LEFT: rooms, create form, members -->
-        <div class="campus-side">
+        <!-- LEFT: my campus work -->
+        <div class="cc-col">
+          <h2>My Campus Work</h2>
+          <p class="hint">Your personal tracker. Only you can see these items.</p>
 
-          <div class="card">
-            <h3 class="section-title">Campus updates</h3>
-            <p class="hint" id="campus-load-status">Loading campus information...</p>
-            <div id="campus-information"></div>
-            <h4>Departments</h4>
-            <div id="campus-departments"></div>
-            <h4>Announcements</h4>
-            <div id="campus-announcements"></div>
-            <h4>Upcoming events</h4>
-            <div id="campus-events"></div>
+          <div class="cc-card" id="campus-work">
+            <label for="work-title">What do you need to do?</label>
+            <input type="text" id="work-title" maxlength="200" placeholder="e.g. Submit DBMS assignment">
+
+            <label>Type</label>
+            <div class="tiles">
+              <button type="button" class="tile on" data-cat="Assignment"><span>📖</span>Assignment</button>
+              <button type="button" class="tile" data-cat="Submission"><span>📤</span>Submission</button>
+              <button type="button" class="tile" data-cat="Exam"><span>📋</span>Exam</button>
+              <button type="button" class="tile" data-cat="Important date"><span>📅</span>Important date</button>
+              <button type="button" class="tile" data-cat="Personal"><span>👤</span>Personal</button>
+              <button type="button" class="tile" data-cat="Other"><span>⋯</span>Other</button>
+            </div>
+
+            <label for="work-due">Due date or date to remember</label>
+            <input type="date" id="work-due">
+
+            <label>Priority</label>
+            <div class="pills">
+              <button type="button" class="pill" data-pri="Low"><i class="dot d-Low"></i>Low</button>
+              <button type="button" class="pill on" data-pri="Medium"><i class="dot d-Medium"></i>Medium</button>
+              <button type="button" class="pill" data-pri="High"><i class="dot d-High"></i>High</button>
+            </div>
+
+            <label for="work-notes">Notes (optional)</label>
+            <textarea id="work-notes" rows="3" maxlength="5000" placeholder="Add notes..."></textarea>
+
+            <div class="cc-actions">
+              <p class="small-msg" id="work-status" role="status"></p>
+              <button class="btn" id="work-add-btn" type="button">Add to my list</button>
+            </div>
           </div>
 
-          <div class="card" id="campus-admin" hidden>
-            <h3 class="section-title">Campus content administration</h3>
-            <div class="form-row">
-              <label for="department-name">Add department</label>
-              <input type="text" id="department-name" maxlength="120" placeholder="Department name">
-              <button class="btn" id="add-department-btn" type="button">Add department</button>
-            </div>
-            <div class="form-row">
-              <label for="announcement-title">Create announcement</label>
-              <input type="text" id="announcement-title" maxlength="200" placeholder="Title">
-              <textarea id="announcement-body" maxlength="12000" placeholder="Announcement details"></textarea>
-              <button class="btn" id="add-announcement-btn" type="button">Publish announcement</button>
-            </div>
-            <div class="form-row">
-              <label for="event-title">Create event</label>
-              <input type="text" id="event-title" maxlength="200" placeholder="Event title">
-              <textarea id="event-description" maxlength="12000" placeholder="Event details"></textarea>
-              <label for="event-starts-at">Starts at</label>
-              <input type="datetime-local" id="event-starts-at">
-              <input type="text" id="event-location" maxlength="255" placeholder="Location (optional)">
-              <button class="btn" id="add-event-btn" type="button">Publish event</button>
-            </div>
-            <p class="small-msg" id="campus-admin-status" role="status"></p>
-          </div>
+          <div class="cc-card"><h3>⏱ Pending work</h3><div id="work-pending"></div></div>
+          <div class="cc-card"><h3>📅 Important dates</h3><div id="work-dates"></div></div>
+          <div class="cc-card"><h3>✅ Completed</h3><div id="work-done"></div></div>
+        </div>
 
-          <div class="card">
-            <h3 class="section-title">Discussion rooms</h3>
+        <!-- RIGHT: rooms, members, chat -->
+        <div class="cc-col">
+          <div class="cc-card">
+            <div class="cc-head">
+              <h3>Discussion Rooms</h3>
+              <button class="btn" type="button" onclick="document.getElementById('room-name').focus()">+ Create a room</button>
+            </div>
+            <input type="text" id="room-search" placeholder="Search rooms..." autocomplete="off">
             <div id="room-list"></div>
           </div>
 
-          <div class="card">
-            <h3 class="section-title">Create a room</h3>
-            <div class="form-row">
-              <label for="room-name">Room name</label>
-              <input type="text" id="room-name" placeholder="e.g. Operating Systems Group" maxlength="50">
+                    <div class="cc-card">
+            <h3>👥 Create a room</h3>
+            <label for="room-name">Room name</label>
+            <input type="text" id="room-name" placeholder="Enter room name" maxlength="50">
+            <label for="room-topic">Topic (optional)</label>
+            <input type="text" id="room-topic" placeholder="Enter topic" maxlength="50">
+            <div class="cc-actions" style="justify-content:flex-start">
+              <button class="btn primary" id="create-btn" type="button">🔗 Generate Invite Link</button>
             </div>
-            <div class="form-row">
-              <label for="room-topic">Topic (optional)</label>
-              <input type="text" id="room-topic" placeholder="e.g. Deadlocks" maxlength="50">
+            <p class="small-msg" id="create-msg" style="color:#f87171;"></p>
+
+            <div id="created-box" hidden>
+              <label>Your invite link</label>
+              <div class="link-row">
+                <input type="text" id="created-link" readonly>
+                <button class="btn" id="created-copy" type="button" title="Copy">📋</button>
+              </div>
+              <p class="small-msg" id="created-msg"></p>
+              <label>Share or invite</label>
+              <div class="share-row">
+                <button class="btn wa" id="c-wa" type="button">WhatsApp</button>
+                <button class="btn mail" id="c-mail" type="button">Email</button>
+                <button class="btn" id="c-dl" type="button">Download</button>
+                <button class="btn" id="c-copy" type="button">Copy Link</button>
+              </div>
+              <p class="note-box">Send the link with WhatsApp or Email. People join after you accept them.</p>
             </div>
-            <button class="btn" id="create-btn">Create room</button>
-            <p class="small-msg" id="create-msg" style="color:#dc2626;"></p>
           </div>
 
-          <div class="card">
-            <h3 class="section-title">Members</h3>
+                    <div class="cc-card">
+            <div class="cc-head">
+              <h3>👥 Members</h3>
+              <span class="count-badge" id="member-count" hidden></span>
+            </div>
+            <div id="share-box" hidden>
+              <p class="note-box warn">Invite people (they join after you accept them)</p>
+              <label>Copy invite link</label>
+              <div class="link-row">
+                <input type="text" id="share-link" readonly>
+                <button class="btn" id="link-btn" type="button" title="Copy">📋</button>
+              </div>
+              <p class="small-msg" id="invite-msg" style="word-break:break-all"></p>
+              <div class="share-row">
+                <button class="btn wa" id="wa-btn" type="button">WhatsApp</button>
+                <button class="btn mail" id="mail-btn" type="button">Email</button>
+                <button class="btn" id="dl-btn" type="button">Download</button>
+              </div>
+            </div>
+            <p class="note-box warn" id="wait-banner" hidden></p>
+            <h4 id="people-title">People in this room</h4>
             <div id="member-list"><p class="hint">Open a room to see its members.</p></div>
-            <div class="invite-row">
-              <input type="text" id="invite-input" placeholder="Username or email" maxlength="60" disabled>
-              <button class="btn" id="invite-btn" disabled>Invite</button>
+            <div class="share-row" style="margin-top:14px">
+              <button class="btn" id="details-btn" type="button" hidden>ⓘ Room details</button>
+              <button class="btn danger" id="delete-room-btn" type="button" hidden>🗑 Delete room</button>
             </div>
-            <p class="small-msg" id="invite-msg"></p>
+            <div id="room-details" hidden></div>
           </div>
 
-        </div>
-
-        <!-- RIGHT: chat -->
-        <div class="chat-box">
-          <div class="room-header">
-            <h3 id="room-title">No room selected</h3>
-            <p id="room-subtitle">Choose a room on the left or create a new one.</p>
-          </div>
-
-          <div class="messages" id="messages">
-            <p class="empty-hint">Select a room to start chatting.</p>
-          </div>
-
-          <div class="chat-input">
-            <input type="text" id="msg-input" placeholder="Type a message. Start with @ai to ask the AI assistant" autocomplete="off" disabled>
-            <button class="ai-btn" id="ai-btn" disabled>@ai</button>
-            <button id="send-btn" disabled>Send</button>
+                      <div class="room-header">
+              <h3 id="room-title">No room selected</h3>
+              <p id="room-subtitle">Choose a room on the left or create a new one.</p>
+            </div>
+            
+                <div class="cc-actions" style="margin:0">
+                  <button class="btn" id="details-btn" type="button" hidden>Room details</button>
+                  <button class="btn" id="delete-room-btn" type="button" hidden style="color:#f87171">Delete room</button>
+                </div>
+              </div>
+              <div id="room-details" hidden></div>
+            </div>
+            <div class="messages" id="messages">
+              <p class="empty-hint">Select a room to start chatting.</p>
+            </div>
+            <div class="chat-input">
+              <input type="text" id="msg-input" placeholder="Type a message. Start with @ai to ask the AI assistant" autocomplete="off" disabled>
+               <button type="button" id="attach-btn" title="Attach a file" disabled>📎</button>
+               <input type="file" id="file-input" hidden>
+              <button class="ai-btn" id="ai-btn" disabled>@ai</button>
+              <button id="send-btn" disabled>Send</button>
+            </div>
           </div>
         </div>
 
@@ -112,6 +161,15 @@
   <script src="js/session.js"></script>
   <script src="js/layout.js"></script>
   <script src="js/chat-api.js"></script>
+  <script src="js/campus-work.js"></script>
   <script src="js/campus.js"></script>
+  <script>
+    document.getElementById("room-search").addEventListener("input", function (e) {
+      const q = e.target.value.toLowerCase();
+      document.querySelectorAll("#room-list .room-item").forEach(function (el) {
+        el.hidden = !el.textContent.toLowerCase().includes(q);
+      });
+    });
+  </script>
 </body>
 </html>

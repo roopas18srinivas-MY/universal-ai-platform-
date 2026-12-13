@@ -126,7 +126,7 @@ class DatasetAnswer(BaseModel):
 
 
 class DatasetAIAnalysis(BaseModel):
-    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    model_config = ConfigDict(str_strip_whitespace=True)
 
     answer: str = Field(min_length=1, max_length=3000)
     supporting_facts: list[str] = Field(default_factory=list, max_length=10)

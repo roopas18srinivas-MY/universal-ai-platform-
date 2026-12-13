@@ -1,0 +1,98 @@
+/* Campus Connect dark layout. Applies only when <body class="campus-dark">. */
+body.campus-dark .main, body.campus-dark .content { background: #0b0d10; color: #e5e7eb; }
+.campus-dark h2, .campus-dark h3 { color: #f3f4f6; margin: 0 0 6px; }
+.campus-dark .hint, .campus-dark small { color: #9ca3af; }
+
+.cc-grid { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+@media (max-width: 900px) { .cc-grid { grid-template-columns: 1fr; } }
+.cc-card { background: #101216; border: 1px solid #1f2329; border-radius: 14px; padding: 20px; margin-bottom: 16px; }
+.cc-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+.cc-actions { display: flex; justify-content: flex-end; align-items: center; gap: 10px; margin-top: 14px; }
+
+.campus-dark label { display: block; font-size: 13px; font-weight: 600; margin: 14px 0 8px; color: #e5e7eb; }
+.campus-dark input, .campus-dark textarea {
+  width: 100%; box-sizing: border-box; background: #0d0f13; border: 1px solid #262b33;
+  color: #e5e7eb; border-radius: 8px; padding: 10px 12px; font: inherit;
+}
+.campus-dark input[type=date] { width: auto; color-scheme: dark; }
+.campus-dark .btn {
+  background: #1a1d23; border: 1px solid #2b313a; color: #e5e7eb;
+  border-radius: 8px; padding: 9px 16px; cursor: pointer; width: auto;
+}
+.campus-dark .btn:hover { background: #22262e; }
+
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); gap: 10px; }
+.tile, .pill { background: #0d0f13; border: 1px solid #262b33; color: #cbd5e1; border-radius: 10px; cursor: pointer; font: inherit; }
+.tile { padding: 14px 8px; display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 13px; }
+.tile span { font-size: 20px; }
+.pills { display: flex; gap: 10px; flex-wrap: wrap; }
+.pill { padding: 8px 16px; display: flex; align-items: center; gap: 8px; }
+.tile.on, .pill.on { border-color: #6366f1; background: #171a2b; color: #fff; }
+.dot, .w-pri i { width: 9px; height: 9px; border-radius: 50%; display: inline-block; background: #9ca3af; }
+.d-Medium, .p-Medium i { background: #f59e0b; }
+.d-High, .p-High i { background: #ef4444; }
+.p-Done i { background: #22c55e; }
+
+.w-row { display: grid; grid-template-columns: 1fr 110px 110px 32px; gap: 10px; align-items: center; padding: 10px 0; border-top: 1px solid #1a1e24; }
+.w-main strong { display: block; font-weight: 600; }
+.w-main small { display: block; }
+.w-main small.late { color: #f87171; }
+.w-row.is-done strong { text-decoration: line-through; color: #9ca3af; }
+.w-date { font-size: 13px; }
+.w-pri { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.w-menu { position: relative; }
+.w-dots { background: none; border: 0; color: #9ca3af; font-size: 20px; cursor: pointer; }
+.w-pop { position: absolute; right: 0; top: 28px; z-index: 5; background: #171a20; border: 1px solid #2b313a; border-radius: 8px; padding: 4px; min-width: 130px; }
+.w-pop button { display: block; width: 100%; text-align: left; background: none; border: 0; color: #e5e7eb; padding: 8px 10px; border-radius: 6px; cursor: pointer; }
+.w-pop button:hover { background: #22262e; }
+@media (max-width: 600px) { .w-row { grid-template-columns: 1fr 32px; } .w-date, .w-pri { grid-column: 1; } }
+
+/* Rooms (rendered by campus.js as .room-item with a <strong> and <small>) */
+#room-search { margin-bottom: 10px; }
+.campus-dark .room-item {
+  display: grid; grid-template-columns: 38px 1fr auto; column-gap: 12px; align-items: center;
+  padding: 10px; border-radius: 10px; cursor: pointer; background: transparent; border: 0;
+}
+.campus-dark .room-item:hover, .campus-dark .room-item.active { background: #181b21; }
+.room-item::before {
+  content: "#"; grid-column: 1; grid-row: 1 / 3; display: grid; place-items: center;
+  width: 38px; height: 38px; border-radius: 8px; background: #1a1d23; color: #9ca3af; font-size: 18px;
+}
+.room-item strong { grid-column: 2; grid-row: 1; font-size: 14px; color: #f3f4f6; }
+.room-item small { grid-column: 2; grid-row: 2; }
+.room-item::after { content: "👥"; grid-column: 3; grid-row: 1 / 3; opacity: .7; }
+
+.campus-dark .member-row { display: flex; justify-content: space-between; padding: 6px 0; }
+.campus-dark .invite-row { display: flex; gap: 8px; margin-top: 12px; }
+.campus-dark .invite-row input { flex: 1; }
+
+.campus-dark .chat-box { background: #101216; border: 1px solid #1f2329; border-radius: 14px; color: #e5e7eb; }
+.campus-dark .room-header { border-color: #1f2329; }
+.campus-dark .msg.other, .campus-dark .msg.bot { background: #1a1d23; color: #e5e7eb; }
+.campus-dark .msg.user { background: #4f46e5; color: #fff; }
+.campus-dark .chat-input { border-color: #1f2329; }
+
+[hidden] { display: none !important; }
+#room-details { margin-top: 10px; }
+#room-details p { margin: 4px 0; font-size: 13px; color: #9ca3af; }
+
+.file-chip { display: inline-block; margin-top: 4px; padding: 6px 10px; border-radius: 8px; background: #0d0f13; border: 1px solid #262b33; color: #e5e7eb; cursor: pointer; font: inherit; }
+#attach-btn { background: none; border: 0; font-size: 18px; cursor: pointer; }
+
+/* Create a room + Members cards */
+.link-row { display: flex; gap: 8px; }
+.link-row input { flex: 1; }
+.share-row { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
+.campus-dark .btn.primary { background: #4f46e5; border-color: #4f46e5; color: #fff; }
+.campus-dark .btn.wa { background: #16a34a; border-color: #16a34a; color: #fff; }
+.campus-dark .btn.mail { background: #2563eb; border-color: #2563eb; color: #fff; }
+.campus-dark .btn.accept { background: #16a34a; border-color: #16a34a; color: #fff; }
+.campus-dark .btn.danger { color: #f87171; border-color: #7f1d1d; background: #1c1214; }
+.note-box { margin: 12px 0; padding: 10px 12px; border-radius: 8px; background: #141a2b; border: 1px solid #263154; color: #c7d2fe; font-size: 13px; }
+.note-box.warn { background: #241d0f; border-color: #4a3a12; color: #fcd34d; }
+.count-badge { background: #1f2540; color: #c7d2fe; padding: 4px 10px; border-radius: 999px; font-size: 12px; }
+.campus-dark .member-row { align-items: center; gap: 10px; padding: 10px; margin-top: 8px; border: 1px solid #1f2329; border-radius: 10px; }
+.campus-dark .member-row.waiting { border-color: #4a3a12; background: #1a160d; }
+.who { display: flex; align-items: center; gap: 8px; }
+.avatar { width: 30px; height: 30px; border-radius: 50%; background: #2a2f6b; color: #e0e7ff; display: grid; place-items: center; font-size: 13px; font-weight: 600; }
+.member-state { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }

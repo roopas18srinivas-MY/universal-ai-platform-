@@ -51,6 +51,35 @@ class VideoApiTests(unittest.TestCase):
         )
         self.upload_dir_patch.start()
 
+        # Fixed storyboard so no test depends on the live Gemini API.
+        # A 60-second video requires at least 4 slides (see _slide_plan).
+        storyboard = video_service._GeneratedStoryboard(
+            slides=[
+                video_service._GeneratedSlide(
+                    title="What is a data structure?",
+                    narration="A data structure organizes data so programs can use it efficiently.",
+                ),
+                video_service._GeneratedSlide(
+                    title="Common data structures",
+                    narration="Arrays, lists, stacks and queues are described in verified course materials.",
+                ),
+                video_service._GeneratedSlide(
+                    title="A simple example",
+                    narration="A stack adds and removes items from the same end, like a pile of plates.",
+                ),
+                video_service._GeneratedSlide(
+                    title="Recap",
+                    narration="Choosing the right structure makes programs faster and simpler.",
+                ),
+            ]
+        )
+        storyboard_patch = patch(
+            "app.services.video_service.generate_structured_response",
+            return_value=storyboard,
+        )
+        storyboard_patch.start()
+        self.addCleanup(storyboard_patch.stop)
+
         def override_get_db():
             with self.session_factory() as db:
                 yield db
@@ -83,7 +112,7 @@ class VideoApiTests(unittest.TestCase):
         project = created.json()
         project_id = project["id"]
         self.assertEqual(project["status"], "awaiting_render")
-        self.assertEqual(len(project["storyboard"]), 3)
+        self.assertEqual(len(project["storyboard"]), 4)
         self.assertIn("verified course materials", project["storyboard"][1]["narration"])
 
         rendered = self.client.put(
@@ -108,6 +137,26 @@ class VideoApiTests(unittest.TestCase):
             self.client.get(f"/api/video/projects/{project_id}").status_code,
             404,
         )
+
+    def test_slide_narration_returns_audio_and_is_private(self):
+        project_id = self._create_project().json()["id"]
+        with patch(
+            "app.services.video_service.synthesize_speech",
+            return_value=b"RIFFfake-wav",
+        ) as speech:
+            spoken = self.client.post(f"/api/video/projects/{project_id}/narration/1")
+            self.assertEqual(spoken.status_code, 200, spoken.text)
+            self.assertEqual(spoken.headers["content-type"], "audio/wav")
+            self.assertEqual(spoken.content, b"RIFFfake-wav")
+            self.assertIn("verified course materials", speech.call_args.args[0])
+
+            missing = self.client.post(f"/api/video/projects/{project_id}/narration/99")
+            self.assertEqual(missing.status_code, 404, missing.text)
+
+            app.dependency_overrides[get_current_user] = lambda: self.other_user
+            other = self.client.post(f"/api/video/projects/{project_id}/narration/0")
+            self.assertEqual(other.status_code, 404, other.text)
+        self.assertEqual(speech.call_count, 1)
 
     def test_video_projects_are_private_and_uploads_are_validated(self):
         project_id = self._create_project().json()["id"]

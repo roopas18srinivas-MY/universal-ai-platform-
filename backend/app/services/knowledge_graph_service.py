@@ -3,7 +3,7 @@
 import json
 import logging
 from datetime import timezone
-
+from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
@@ -16,6 +16,7 @@ from app.models.knowledge_graph import (
     KnowledgeGraphNode,
 )
 from app.schemas.knowledge_graph import (
+    GeminiKnowledgeGraphExtraction,
     KnowledgeGraphExtraction,
     KnowledgeGraphRead,
 )
@@ -203,11 +204,23 @@ def generate_document_graph(
         "DOCUMENT_TEXT_JSON:\n"
         + json.dumps(source_text, ensure_ascii=False)
     )
-    extraction = gemini_service.generate_structured_response(
+    result = gemini_service.generate_structured_response(
         prompt,
-        KnowledgeGraphExtraction,
+        GeminiKnowledgeGraphExtraction,
         SYSTEM_INSTRUCTION,
     )
+    if isinstance(result, KnowledgeGraphExtraction):
+        # Already validated internal model; use it directly.
+        extraction = result
+    elif isinstance(result, GeminiKnowledgeGraphExtraction):
+        try:
+            extraction = result.to_internal()
+        except ValidationError as exc:
+            raise KnowledgeGraphOutputError(
+                "The AI returned invalid graph data."
+            ) from exc
+    else:
+        raise KnowledgeGraphOutputError("The AI returned invalid graph data.")
     prepared_nodes, prepared_edges = _prepare_graph(extraction, source_text)
 
     graph = existing

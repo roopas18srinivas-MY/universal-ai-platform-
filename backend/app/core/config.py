@@ -118,6 +118,14 @@ class Settings(BaseSettings):
     jwt_algorithm: Literal["HS256", "HS384", "HS512"] = "HS256"
     access_token_expire_minutes: int = Field(default=60, ge=1, le=525600)
     secret_key_generated: bool = Field(default=False, exclude=True)  # internal flag
+    
+    # --- Email (room invitations) ---
+    smtp_host: str = "smtp.gmail.com"
+    smtp_port: int = Field(default=587, ge=1, le=65535)
+    smtp_user: str = ""
+    smtp_password: SecretStr | None = None
+    smtp_from_name: str = "Campus Connect"
+    frontend_url: str = "http://127.0.0.1:5500/frontend"
 
     # Tells pydantic-settings where to find the .env file.
     model_config = SettingsConfigDict(

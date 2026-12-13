@@ -100,7 +100,21 @@ def generate_structured_response(
     except AIResponseError:
         raise
     except Exception as exc:
-        logger.error("Gemini structured request failed: %s", type(exc).__name__)
+        # Diagnostic only: provider status/message; never the request, prompt, or secrets.
+        provider_code = getattr(exc, "code", None) or getattr(exc, "status_code", None)
+        provider_status = getattr(exc, "status", None)
+        provider_message = getattr(exc, "message", None)
+        if isinstance(provider_message, str):
+            provider_message = provider_message[:500]
+        else:
+            provider_message = None
+        logger.exception(
+            "Gemini structured request failed: %s (http_code=%s, status=%s, message=%s)",
+            type(exc).__name__,
+            provider_code,
+            provider_status,
+            provider_message,
+        )
         name = type(exc).__name__.lower()
         if "timeout" in name or "deadline" in name:
             raise AIResponseError("The AI service timed out. Please try again.", 504)

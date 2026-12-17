@@ -266,26 +266,182 @@ function appendList(parent, title, values, formatValue) {
   }
 }
 
+
+let knowledgeGraphInstance = null;
+
 function renderGraph(graph, doc) {
   graphOutput.replaceChildren();
   graphOutput.classList.remove("empty");
+
+  const nodes = Array.isArray(graph.nodes) ? graph.nodes : [];
+  const edges = Array.isArray(graph.edges) ? graph.edges : [];
+
   const heading = document.createElement("strong");
   heading.textContent = "Knowledge Graph: " + doc.filename;
+
   const summary = document.createElement("p");
-  summary.textContent = graph.nodes.length + " entities · " + graph.edges.length + " relationships";
+  summary.textContent =
+    nodes.length + " entities · " + edges.length + " relationships";
+
   graphOutput.append(heading, summary);
 
-  const nodeNames = new Map(graph.nodes.map(function (node) {
-    return [node.id, node.label];
-  }));
-  appendList(graphOutput, "Entities", graph.nodes, function (node) {
-    return node.label + " (" + node.type + ")";
+  if (!nodes.length) {
+    const empty = document.createElement("p");
+    empty.textContent = "No entities were found in this document.";
+    graphOutput.appendChild(empty);
+    return;
+  }
+
+  if (knowledgeGraphInstance) {
+    knowledgeGraphInstance.destroy();
+    knowledgeGraphInstance = null;
+  }
+
+  const toolbar = document.createElement("div");
+  toolbar.className = "kg-toolbar";
+
+  const canvas = document.createElement("div");
+  canvas.id = "knowledge-graph-canvas";
+  canvas.className = "kg-canvas";
+
+  const details = document.createElement("div");
+  details.className = "kg-details";
+  details.textContent = "Select a node or relationship to view its details.";
+
+  graphOutput.append(toolbar, canvas, details);
+
+  function addToolButton(label, action) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "btn secondary";
+    button.textContent = label;
+    button.addEventListener("click", action);
+    toolbar.appendChild(button);
+  }
+
+  const colors = [
+    "#4388d6", "#16a085", "#9b59b6",
+    "#e67e22", "#d35454", "#607d8b"
+  ];
+
+  const typeColors = {};
+
+  const elements = [];
+
+  nodes.forEach(function (node) {
+    const type = node.type || "Entity";
+
+    if (!typeColors[type]) {
+      typeColors[type] = colors[
+        Object.keys(typeColors).length % colors.length
+      ];
+    }
+
+    elements.push({
+      data: {
+        id: String(node.id),
+        label: node.label || "Unnamed",
+        type: type,
+        color: typeColors[type],
+        sourceText: node.source_text || ""
+      }
+    });
   });
-  appendList(graphOutput, "Relationships", graph.edges, function (edge) {
-    return (nodeNames.get(edge.source) || edge.source) + " — " + edge.relationship +
-      " → " + (nodeNames.get(edge.target) || edge.target) + ": " + edge.description;
+
+  edges.forEach(function (edge, index) {
+    elements.push({
+      data: {
+        id: "edge-" + (edge.id || index),
+        source: String(edge.source),
+        target: String(edge.target),
+        label: edge.relationship || "related to",
+        description: edge.description || "",
+        sourceText: edge.source_text || ""
+      }
+    });
+  });
+
+  knowledgeGraphInstance = cytoscape({
+    container: canvas,
+    elements: elements,
+    layout: {
+      name: "cose",
+      animate: true,
+      padding: 40
+    },
+    style: [
+      {
+        selector: "node",
+        style: {
+          "background-color": "data(color)",
+          "label": "data(label)",
+          "color": "#ffffff",
+          "font-size": 12,
+          "text-wrap": "wrap",
+          "text-max-width": 110,
+          "text-valign": "center",
+          "text-halign": "center",
+          "width": 75,
+          "height": 75,
+          "border-width": 2,
+          "border-color": "#ffffff"
+        }
+      },
+      {
+        selector: "edge",
+        style: {
+          "width": 2,
+          "line-color": "#8492a6",
+          "target-arrow-color": "#8492a6",
+          "target-arrow-shape": "triangle",
+          "curve-style": "bezier",
+          "label": "data(label)",
+          "font-size": 10,
+          "color": "#64748b",
+          "text-background-color": "#ffffff",
+          "text-background-opacity": 0.85,
+          "text-background-padding": 3
+        }
+      },
+      {
+        selector: "node:selected",
+        style: {
+          "border-width": 5,
+          "border-color": "#f1c40f"
+        }
+      }
+    ]
+  });
+
+  addToolButton("Fit View", function () {
+    knowledgeGraphInstance.fit(undefined, 40);
+  });
+
+  addToolButton("Zoom +", function () {
+    knowledgeGraphInstance.zoom(knowledgeGraphInstance.zoom() * 1.2);
+  });
+
+  addToolButton("Zoom −", function () {
+    knowledgeGraphInstance.zoom(knowledgeGraphInstance.zoom() / 1.2);
+  });
+
+  knowledgeGraphInstance.on("tap", "node", function (event) {
+    const data = event.target.data();
+    details.textContent =
+      "Entity: " + data.label +
+      " | Type: " + data.type +
+      (data.sourceText ? " | Source: " + data.sourceText : "");
+  });
+
+  knowledgeGraphInstance.on("tap", "edge", function (event) {
+    const data = event.target.data();
+    details.textContent =
+      "Relationship: " + data.label +
+      (data.description ? " | " + data.description : "") +
+      (data.sourceText ? " | Source: " + data.sourceText : "");
   });
 }
+
 
 async function generateGraph(doc) {
   showUploadMessage("Generating the knowledge graph...", true);

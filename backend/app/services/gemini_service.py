@@ -9,7 +9,7 @@ from app.core.config import settings
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_MODEL = "gemini-2.5-flash"  # used only when LLM_MODEL is empty
+DEFAULT_MODEL = "gemini-3.5-flash-lite"  # used only when LLM_MODEL is empty
 MAX_HISTORY_MESSAGES = 20
 StructuredResponse = TypeVar("StructuredResponse", bound=BaseModel)
 
@@ -84,11 +84,12 @@ def generate_structured_response(
     prompt: str,
     response_schema: type[StructuredResponse],
     system_instruction: str,
+    model: str | None = None,
 ) -> StructuredResponse:
     """Requests and validates a Gemini response matching a Pydantic schema."""
     try:
         response = _get_client().models.generate_content(
-            model=settings.llm_model or DEFAULT_MODEL,
+            model=model or settings.llm_model or DEFAULT_MODEL,
             contents=prompt,
             config=types.GenerateContentConfig(
                 system_instruction=system_instruction,
@@ -100,40 +101,60 @@ def generate_structured_response(
     except AIResponseError:
         raise
     except Exception as exc:
-        # Diagnostic only: provider status/message; never the request, prompt, or secrets.
         provider_code = getattr(exc, "code", None) or getattr(exc, "status_code", None)
         provider_status = getattr(exc, "status", None)
         provider_message = getattr(exc, "message", None)
-        if isinstance(provider_message, str):
-            provider_message = provider_message[:500]
-        else:
-            provider_message = None
+
         logger.exception(
             "Gemini structured request failed: %s (http_code=%s, status=%s, message=%s)",
             type(exc).__name__,
             provider_code,
             provider_status,
-            provider_message,
+            str(provider_message)[:500] if provider_message else None,
         )
+
         name = type(exc).__name__.lower()
         if "timeout" in name or "deadline" in name:
             raise AIResponseError("The AI service timed out. Please try again.", 504)
+
         raise AIResponseError("The AI service is temporarily unavailable.", 503)
+    candidates = getattr(response, "candidates", None) or []
+    finish_reason = (
+    getattr(candidates[0], "finish_reason", None)
+    if candidates else None
+)
+
+    usage = getattr(response, "usage_metadata", None)
+
+    logger.warning(
+    "Gemini response diagnostics: finish_reason=%s, usage=%s, text_length=%s",
+    finish_reason,
+    usage,
+    len(getattr(response, "text", None) or ""),
+)
 
     parsed = getattr(response, "parsed", None)
+
     if parsed is not None:
         try:
             return response_schema.model_validate(parsed)
-        except ValidationError:
-            logger.warning("Gemini returned invalid structured data")
-            raise AIResponseError("The AI returned invalid structured data.", 502)
+        except ValidationError as exc:
+            logger.warning(
+                "Gemini structured validation failed: %s",
+                exc.errors(include_input=False),
+            )
 
     text = (getattr(response, "text", None) or "").strip()
-    if not text:
-        logger.warning("Gemini returned an empty structured response")
-        raise AIResponseError("The AI returned no structured response.", 502)
-    try:
-        return response_schema.model_validate_json(text)
-    except ValidationError:
-        logger.warning("Gemini returned invalid structured data")
-        raise AIResponseError("The AI returned invalid structured data.", 502)
+
+    if text:
+        try:
+            return response_schema.model_validate_json(text)
+        except ValidationError as exc:
+            logger.warning(
+                "Gemini returned invalid JSON structure: %s",
+                exc.errors(include_input=False),
+            )
+
+    raise AIResponseError(
+        "The AI returned invalid structured data.", 502
+    )

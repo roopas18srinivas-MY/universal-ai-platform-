@@ -38,3 +38,10 @@ node_modules/
 backend/data/*.db
 backend/data/*.db-shm
 backend/data/*.db-wal
+
+.vscode/
+frontend.zip
+hi.mp3
+kn.mp3
+ta.mp3
+te.mp3

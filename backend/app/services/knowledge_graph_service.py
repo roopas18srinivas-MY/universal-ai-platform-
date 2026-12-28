@@ -20,9 +20,13 @@ from app.schemas.knowledge_graph import (
     KnowledgeGraphExtraction,
     KnowledgeGraphRead,
 )
-from app.services import gemini_service
+from app.services import document_service, gemini_service, tabular_graph
 
 logger = logging.getLogger(__name__)
+
+# Prose sent to Gemini is capped so one huge file cannot exceed token/quota limits.
+MAX_AI_SOURCE_CHARS = 60_000
+TABULAR_EXTENSIONS = (".xlsx", ".csv")
 
 
 SYSTEM_INSTRUCTION = (
@@ -231,33 +235,49 @@ def generate_document_graph(
     if not source_text.strip():
         raise EmptyDocumentTextError
 
-    prompt = (
-        "Build the requested graph from this JSON-encoded document text. "
-        "Each node must be a person, place, organization, concept, technology, "
-        "or another clearly named entity. Add only directly supported edges. "
-        "Properties must be concise strings supported by the text.\n\n"
-        "DOCUMENT_TEXT_JSON:\n"
-        + json.dumps(source_text, ensure_ascii=False)
-    )
-    result = gemini_service.generate_structured_response(
-    prompt,
-    GeminiKnowledgeGraphExtraction,
-    SYSTEM_INSTRUCTION,
-    model="gemini-3.5-flash-lite",
-)
-    if isinstance(result, KnowledgeGraphExtraction):
-        # Already validated internal model; use it directly.
-        extraction = result
-    elif isinstance(result, GeminiKnowledgeGraphExtraction):
-        try:
-            extraction = result.to_internal()
-        except ValidationError as exc:
-            raise KnowledgeGraphOutputError(
-                "The AI returned invalid graph data."
-            ) from exc
+    if (document.filename or "").lower().endswith(TABULAR_EXTENSIONS):
+        # Spreadsheets/CSV are structured data: build the graph directly from the
+        # rows. No AI call, no token limits, and the result is repeatable.
+        table_text = document_service.get_extracted_text(db, document) or source_text
+        prepared_nodes, prepared_edges = tabular_graph.build_tabular_graph(table_text)
+        if not prepared_nodes:
+            raise EmptyDocumentTextError
     else:
-        raise KnowledgeGraphOutputError("The AI returned invalid graph data.")
-    prepared_nodes, prepared_edges = _prepare_graph(extraction, source_text)
+        if len(source_text) > MAX_AI_SOURCE_CHARS:
+            logger.warning(
+                "Knowledge graph input truncated from %d to %d characters",
+                len(source_text),
+                MAX_AI_SOURCE_CHARS,
+            )
+            source_text = source_text[:MAX_AI_SOURCE_CHARS].rsplit("\n", 1)[0]
+        prompt = (
+            "Build the requested graph from this JSON-encoded document text. "
+            "Each node must be a person, place, organization, concept, technology, "
+            "or another clearly named entity. Add only directly supported edges. "
+            "Properties must be concise strings supported by the text.\n\n"
+            "DOCUMENT_TEXT_JSON:\n"
+            + json.dumps(source_text, ensure_ascii=False)
+        )
+        result = gemini_service.generate_structured_response(
+            prompt,
+            GeminiKnowledgeGraphExtraction,
+            SYSTEM_INSTRUCTION,
+            model="gemini-3.5-flash-lite",
+        )
+        if isinstance(result, KnowledgeGraphExtraction):
+            # Already validated internal model; use it directly.
+            extraction = result
+        elif isinstance(result, GeminiKnowledgeGraphExtraction):
+            try:
+                extraction = result.to_internal()
+            except ValidationError as exc:
+                raise KnowledgeGraphOutputError(
+                    "The AI returned invalid graph data."
+                ) from exc
+        else:
+            raise KnowledgeGraphOutputError("The AI returned invalid graph data.")
+        prepared_nodes, prepared_edges = _prepare_graph(extraction, source_text)
+
 
     graph = existing
     if graph is None:

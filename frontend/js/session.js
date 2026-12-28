@@ -2,7 +2,8 @@
 // and the login check. Frontend checks are a convenience only: the backend
 // verifies the token on every protected request and stays authoritative.
 (function () {
-  const API_BASE = "http://127.0.0.1:8000";
+  // Same machine as the page, so it also works when opened by LAN IP.
+const API_BASE = "https://merger-plugin-ontario-renewable.trycloudflare.com";
   const PUBLIC_PAGES = ["login.html", "register.html"];
 
   function getSession() {

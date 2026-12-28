@@ -308,7 +308,9 @@ function renderGraph(graph, doc) {
   details.className = "kg-details";
   details.textContent = "Select a node or relationship to view its details.";
 
-  graphOutput.append(toolbar, canvas, details);
+  const legend = document.createElement("div");
+  legend.className = "kg-legend";
+  graphOutput.append(toolbar, legend, canvas, details);
 
   function addToolButton(label, action) {
     const button = document.createElement("button");
@@ -361,13 +363,24 @@ function renderGraph(graph, doc) {
     });
   });
 
+  Object.keys(typeColors).forEach(function (type) {
+    const item = document.createElement("span");
+    const dot = document.createElement("i");
+    dot.style.background = typeColors[type];
+    item.append(dot, document.createTextNode(type));
+    legend.appendChild(item);
+  });
+
   knowledgeGraphInstance = cytoscape({
     container: canvas,
     elements: elements,
     layout: {
       name: "cose",
-      animate: true,
-      padding: 40
+      animate: false,
+      fit: true,
+      padding: 40,
+      nodeRepulsion: function () { return 20000; },
+      idealEdgeLength: function () { return 110; }
     },
     style: [
       {

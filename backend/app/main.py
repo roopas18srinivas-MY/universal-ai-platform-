@@ -7,6 +7,7 @@ the root and health endpoints. Configurable values come from
 app/core/config.py.
 """
 import io
+from pathlib import Path
 import logging
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
@@ -213,3 +214,6 @@ if __name__ == "__main__":
         port=settings.backend_port,
         reload=settings.backend_reload,
     )
+    from pathlib import Path
+from fastapi.staticfiles import StaticFiles
+app.mount("/frontend", StaticFiles(directory=Path(__file__).resolve().parents[2] / "frontend", html=True), name="frontend")

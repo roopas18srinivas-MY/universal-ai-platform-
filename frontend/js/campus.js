@@ -193,7 +193,27 @@ async function loadDetails() {
 /* ---------- Share the invite link (owner only) ---------- */
 function shareText(room) { return 'Join my Campus Connect room "' + room.name + '": ' + shareLink; }
 async function copyText(text) {
-  try { await navigator.clipboard.writeText(text); return true; } catch (e) { return false; }
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch (e) {
+    const box = document.createElement("textarea");
+    box.value = text;
+    document.body.appendChild(box);
+    box.select();
+    const ok = document.execCommand("copy");
+    box.remove();
+    return ok;
+  }
+try { await navigator.clipboard.writeText(text); return true; } catch (e) {
+  const box = document.createElement("textarea");
+  box.value = text;
+  document.body.appendChild(box);
+  box.select();
+  const ok = document.execCommand("copy");
+  box.remove();
+  return ok;
+}
 }
 async function doCopy() {
   if (!shareLink) { say("The invite link is not ready yet. Try again.", false); return; }
@@ -283,7 +303,12 @@ async function openRoom(id) {
   await Promise.all([loadMessages(true), loadDetails()]);
   if (room.is_owner) {
     const l = await api("GET", "/rooms/" + id + "/invite-link");
-    if (l.ok && id === activeId) { shareLink = l.data.link; shareInput.value = shareLink; }
+    if (l.ok && id === activeId) {
+  shareLink = l.data.link;
+  shareInput.value = shareLink;
+
+  console.log("BACKEND INVITATION LINK:", shareLink);
+}
   }
   msgInput.focus();
 }

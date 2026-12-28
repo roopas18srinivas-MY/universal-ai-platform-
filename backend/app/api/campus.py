@@ -28,6 +28,7 @@ from app.schemas.campus import RoomCreate, RoomInvite, RoomJoin, RoomMessageCrea
 from app.services import campus_work_service
 from app.services import campus_room_service
 
+import re
 import uuid
 from pathlib import Path
 
@@ -44,7 +45,7 @@ def _require_admin(user: User) -> None:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Administrator access required.",
-        )
+       )
 
 
 def _not_found(kind: str) -> HTTPException:
@@ -538,34 +539,78 @@ def post_room_message(
     _room_for(db, room_id, current_user)
     return campus_room_service.add_message(db, room_id, current_user, payload.text)
 
-@router.post("/rooms/{room_id}/invite")
-def invite_to_room(
+
+def _room_files_dir(room_id: int) -> Path:
+    # Same folder that campus_room_service.delete_room() cleans up.
+    return Path(settings.upload_dir) / "rooms" / str(room_id)
+
+
+@router.post("/rooms/{room_id}/files", status_code=status.HTTP_201_CREATED)
+def upload_room_file(
     room_id: int,
-    payload: RoomInvite,
+    file: UploadFile,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    room, _ = _room_for(db, room_id, current_user)
-    if room.owner_id != current_user.id:
-        raise HTTPException(status_code=403, detail="Only the room owner can invite people.")
-    kind, target = campus_room_service.invite_user(db, room, payload.identifier)
-    if kind == "not_found":
-        raise HTTPException(
-            status_code=404,
-            detail="No user with that username. To invite someone who has not registered yet, type their email address.",
-        )
-    if kind == "exists":
-        raise HTTPException(status_code=409, detail=target.username + " is already in this room.")
-    email = target.email if kind == "user" else target
-    name = target.username if kind == "user" else target
-    error = email_service.send_invite(email, current_user.username, room.name, registered=(kind == "user"))
-    if error:
-        message = name + " was invited, but the email could not be sent: " + error
-    else:
-        message = "Invitation emailed to " + email + "."
-    return {"message": message, "email_sent": error is None, "email_error": error}
+    """Attach a file to a room. Only joined members can upload."""
+    _room_for(db, room_id, current_user)
+
+    original = Path((file.filename or "file").replace("\\", "/")).name.strip()[:200] or "file"
+    extension = Path(original).suffix.lower()
+    if not re.fullmatch(r"\.[a-z0-9]{1,10}", extension):
+        extension = ""
+    stored = uuid.uuid4().hex + extension
+
+    folder = _room_files_dir(room_id)
+    folder.mkdir(parents=True, exist_ok=True)
+    target = folder / stored
+    limit = settings.max_upload_size_bytes
+    size = 0
+    try:
+        with target.open("wb") as out:
+            while True:
+                chunk = file.file.read(1024 * 1024)
+                if not chunk:
+                    break
+                size += len(chunk)
+                if size > limit:
+                    raise HTTPException(
+                        status_code=413,
+                        detail=f"File is too large. The limit is {settings.max_upload_size_mb} MB.",
+                    )
+                out.write(chunk)
+    except Exception:
+        target.unlink(missing_ok=True)
+        raise
+    if size == 0:
+        target.unlink(missing_ok=True)
+        raise HTTPException(status_code=422, detail="The file is empty.")
+
+    return campus_room_service.add_file_message(
+        db, room_id, current_user, original, stored, size
+    )
 
 
+@router.get("/rooms/{room_id}/messages/{message_id}/file")
+def download_room_file(
+    room_id: int,
+    message_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Download a file shared in a room. Only joined members can download."""
+    _room_for(db, room_id, current_user)
+    message = campus_room_service.get_message(db, room_id, message_id)
+    if message is None or not message.file_stored:
+        raise _not_found("File")
+    path = _room_files_dir(room_id) / Path(message.file_stored).name
+    if not path.is_file():
+        raise _not_found("File")
+    return FileResponse(
+        path,
+        filename=message.file_name or "download",
+        media_type="application/octet-stream",
+    )
 
 @router.post("/rooms/{room_id}/members/{user_id}/approve")
 def approve_join_request(

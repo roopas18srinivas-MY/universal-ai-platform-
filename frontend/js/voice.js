@@ -157,7 +157,7 @@ function splitIntoChunks(text, maxLen) {
   if (current.trim()) chunks.push(current.trim());
   return chunks;
 }
-const TTS_API = "http://127.0.0.1:8000/api/tts";
+const TTS_API = "http://" + (window.location.hostname || "127.0.0.1") + ":8000/api/tts";
 let currentAudio = null;
 
 async function speakWithServer(text, langCode) {

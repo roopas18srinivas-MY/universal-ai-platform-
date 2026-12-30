@@ -340,16 +340,43 @@ detailsBtn.addEventListener("click", function () { detailsEl.hidden = !detailsEl
 
 /* ---------- Send a message (@ai also asks the AI) ---------- */
 async function askAi(room, question) {
-  if (!question) { addExtra("Please type your question after @ai."); return; }
-  const reply = addExtra("Thinking...");
-  try {
-    reply.text = await PlatformChat.sendMessage(
-      (room.topic ? "For the campus discussion topic " + room.topic + ", " : "") + question, room.name);
-  } catch (e) {
-    reply.text = e.message;
+  if (!question) {
+    addExtra("Please type your question after @ai.");
+    return;
   }
-  if (room.id === activeId) loadMessages(true);
+
+  const reply = addExtra("Thinking...");
+
+  try {
+    const answer = await PlatformChat.sendMessage(
+      (room.topic ? "For the campus discussion topic " + room.topic + ", " : "") + question,
+      room.name
+    );
+
+    const result = await api(
+      "POST",
+      "/rooms/" + room.id + "/ai-messages",
+      { text: answer }
+    );
+
+    if (!result.ok) {
+      throw new Error(err(result, "Could not save AI response."));
+    }
+
+    extra = extra.filter(function (x) {
+      return x !== reply;
+    });
+
+    if (room.id === activeId) {
+      await loadMessages(true);
+    }
+
+  } catch (e) {
+    reply.text = e.message || "AI service is temporarily unavailable.";
+    if (room.id === activeId) loadMessages(true);
+  }
 }
+
 async function sendMessage() {
   const room = active();
   const text = msgInput.value.trim();

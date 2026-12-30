@@ -3,7 +3,7 @@
 // verifies the token on every protected request and stays authoritative.
 (function () {
   // Same machine as the page, so it also works when opened by LAN IP.
-const API_BASE = "https://merger-plugin-ontario-renewable.trycloudflare.com";
+const API_BASE = "http://127.0.0.1:8000";
   const PUBLIC_PAGES = ["login.html", "register.html"];
 
   function getSession() {
@@ -32,10 +32,16 @@ const API_BASE = "https://merger-plugin-ontario-renewable.trycloudflare.com";
     localStorage.removeItem("session");
   }
 
-  function goToLogin() {
-    clearSession();
-    window.location.href = "login.html";
+function goToLogin() {
+  const code = new URLSearchParams(window.location.search).get("join");
+
+  if (code) {
+    localStorage.setItem("pendingJoin", code);
   }
+
+  clearSession();
+  window.location.href = "login.html";
+}
 
   // Message text sent by the backend ({"error": "..."} or {"detail": "..."}).
   function messageFrom(data) {

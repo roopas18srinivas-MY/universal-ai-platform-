@@ -132,12 +132,14 @@ async function handleRegister() {
       localStorage.setItem("profile", JSON.stringify({ name: name, email: email }));
       leaving = true;
       if (result.loggedIn) {
-        App.saveSession(email, result.tokenData);
-        window.location.href = "index.html";
-      } else {
-        App.clearSession();
-        window.location.href = "login.html";
-      }
+    App.saveSession(email, result.tokenData);
+    window.location.href = localStorage.getItem("pendingJoin")
+        ? "campus.html"
+        : "index.html";
+} else {
+    App.clearSession();
+    window.location.href = "login.html";
+}
     }
   } catch (err) {
     formError.textContent = "Something went wrong. Please try again.";

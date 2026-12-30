@@ -78,7 +78,9 @@ async function handleLogin() {
       // Stores the token and email. The password is never stored.
       App.saveSession(email, result.data);
       leaving = true;
-      window.location.href = "index.html";
+      window.location.href = localStorage.getItem("pendingJoin")
+  ? "campus.html"
+  : "index.html";
     } else {
       formError.textContent = result.message;
     }

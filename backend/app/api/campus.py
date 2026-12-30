@@ -539,6 +539,17 @@ def post_room_message(
     _room_for(db, room_id, current_user)
     return campus_room_service.add_message(db, room_id, current_user, payload.text)
 
+@router.post("/rooms/{room_id}/ai-messages", status_code=status.HTTP_201_CREATED)
+def post_room_ai_message(
+    room_id: int,
+    payload: RoomMessageCreate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    _room_for(db, room_id, current_user)
+    return campus_room_service.add_message(
+        db, room_id, None, payload.text, is_ai=True
+    )
 
 def _room_files_dir(room_id: int) -> Path:
     # Same folder that campus_room_service.delete_room() cleans up.
